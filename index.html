@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Maracas de novena</title>
-<meta name="claude:search" content="Instrumento de percusión navideño para el teléfono: maracas, pandereta y sonajero de tapitas que suenan al tocar, al frotar la pantalla o al agitar el celular con el acelerómetro. Fondo rojo festivo con dibujos grandes del instrumento que se sacude con cada golpe. Parecido a una app de shaker o tambourine para acompañar villancicos y novenas de aguinaldos.">
+<meta name="claude:search" content="Instrumento de percusión navideño para el teléfono: maracas, huevito, pandereta y sonajero de tapitas que suenan al tocar, al frotar la pantalla o al agitar el celular con el acelerómetro. Fondo rojo festivo con dibujos grandes del instrumento que se sacude con cada golpe. Parecido a una app de shaker o tambourine para acompañar villancicos y novenas de aguinaldos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
@@ -27,12 +27,14 @@ h1{font:400 clamp(30px,8vw,46px)/1.05 "Lilita One",system-ui,sans-serif;margin:0
 <header><h1>Maracas de novena</h1><span id="count" aria-live="off">0 golpes</span></header>
 
 <style>
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel);padding:5px;border-radius:16px;margin:12px auto 0;max-width:760px;width:100%}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--panel);padding:5px;border-radius:16px;margin:12px auto 0;max-width:760px;width:100%}
 nav button{border:0;background:none;padding:10px 4px;min-height:44px;border-radius:12px;font-weight:800;font-size:16px}
+@media(max-width:430px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 nav button[aria-pressed=true]{background:var(--gold);color:#3a0712}
 </style>
 <nav aria-label="Instrumento">
 <button id="b-maracas" data-i="maracas" aria-pressed="true">Maracas</button>
+<button id="b-huevito" data-i="huevito" aria-pressed="false">Huevito</button>
 <button id="b-pandereta" data-i="pandereta" aria-pressed="false">Pandereta</button>
 <button id="b-tapas" data-i="tapas" aria-pressed="false">Tapitas</button>
 </nav>
@@ -93,6 +95,7 @@ const cap=(x,y,c)=>`<circle cx="${x}" cy="${y}" r="15" fill="${c}" stroke="#3a07
 const capCols=['#d7263d','#ffc531','#d9dde3','#1f4fbf','#ffc531','#d7263d','#d9dde3','#1f4fbf','#d7263d','#ffc531','#d9dde3'];
 const art={
 maracas:`<svg viewBox="0 0 300 300">${maraca(-24,'#d7263d')}${maraca(24,'#d7263d')}</svg>`,
+huevito:`<svg viewBox="0 0 300 300"><path d="M150 40 C215 40 248 140 248 185 C248 240 205 272 150 272 C95 272 52 240 52 185 C52 140 85 40 150 40Z" fill="#ffc531" stroke="#3a0712" stroke-width="5"/><clipPath id="egg"><path d="M150 40 C215 40 248 140 248 185 C248 240 205 272 150 272 C95 272 52 240 52 185 C52 140 85 40 150 40Z"/></clipPath><g clip-path="url(#egg)"><rect x="40" y="150" width="220" height="26" fill="#1f4fbf"/><rect x="40" y="176" width="220" height="26" fill="#d7263d"/></g><ellipse cx="118" cy="105" rx="18" ry="34" fill="#fff6" transform="rotate(20 118 105)"/></svg>`,
 pandereta:`<svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="124" fill="#b9762f" stroke="#3a0712" stroke-width="5"/><circle cx="150" cy="150" r="96" fill="#f7e8c6" stroke="#3a0712" stroke-width="4"/><circle cx="150" cy="150" r="70" fill="none" stroke="#e6d3a8" stroke-width="3"/>${[0,45,90,135,180,225,270,315].map(a=>jingle(a+22.5)).join('')}<path d="M118 150 h64 M150 118 v64" stroke="#d7263d" stroke-width="10" stroke-linecap="round" opacity=".85"/><circle cx="150" cy="150" r="12" fill="#ffc531" stroke="#3a0712" stroke-width="3"/></svg>`,
 tapas:`<svg viewBox="0 0 300 300"><path d="M60 175 C60 70 240 70 240 175" fill="none" stroke="#7d838d" stroke-width="6"/><rect x="40" y="170" width="220" height="24" rx="12" fill="#6b3a1e" stroke="#3a0712" stroke-width="4"/><rect x="128" y="194" width="44" height="80" rx="14" fill="#6b3a1e" stroke="#3a0712" stroke-width="4"/>${capCols.map((c,i)=>{const t=i/(capCols.length-1),u=1-t,x=u*u*u*60+3*u*u*t*60+3*u*t*t*240+t*t*t*240,y=u*u*u*175+3*u*u*t*70+3*u*t*t*70+t*t*t*175;return cap(x,y,c)}).join('')}</svg>`
 };
@@ -100,7 +103,7 @@ tapas:`<svg viewBox="0 0 300 300"><path d="M60 175 C60 70 240 70 240 175" fill="
 /* ---------- Sonido ----------
    Cada choque de una semilla o sonaja es un "grano" corto de ruido filtrado.
    Muchos granos juntos forman el chasquido; un ruido continuo suave imita el roce mientras se mueven. */
-let ctx,noise,out,swG,swF;
+let ctx,noise,out;
 function init(){
   try{
     if(!ctx){
@@ -109,10 +112,6 @@ function init(){
       const comp=ctx.createDynamicsCompressor();comp.threshold.value=-20;comp.knee.value=4;comp.ratio.value=14;comp.attack.value=0.001;comp.release.value=0.09;
       out=ctx.createGain();out.gain.value=2.6;out.connect(comp);comp.connect(post);post.connect(ctx.destination);
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-      const s=ctx.createBufferSource();s.buffer=noise;s.loop=true;
-      swF=ctx.createBiquadFilter();swF.type='bandpass';swF.Q.value=0.8;swG=ctx.createGain();swG.gain.value=0;
-      s.connect(swF);swF.connect(swG);swG.connect(out);s.start();
-      setSwoosh();
     }
     if(navigator.audioSession)navigator.audioSession.type='playback';
     if(ctx.state!=='running')ctx.resume();
@@ -133,26 +132,24 @@ const R=(a,b)=>a+Math.random()*(b-a);
    (n piezas, espacio libre r en metros, rebote e). */
 const inst={
   maracas:{
-    grain(t,v){burst(t,R(3200,6800),R(0.9,1.7),'bandpass',0.02+0.04*v,0.6*v,0.001)},
+    shake(t,v){const k=5+Math.round(2*v);burst(t,R(2400,3000),0.9,'bandpass',0.05+0.04*v,0.75*v);
+      for(let i=0;i<k;i++){const d=i?R(0.003,0.026):0;burst(t+d,R(3400,6800),R(0.9,1.6),'bandpass',0.025+0.035*v,(i?0.38:0.6)*v*(1-d*12),0.001)}},
     knock(t,v){burst(t,R(2400,3000),0.9,'bandpass',0.06+0.05*v,0.8*v)},
-    sw:0.22,swf:6000,body:{n:7,r:0.016,rs:0.003,e:0.3,es:0.03}},
+    lump:{r:0.02,e:0.05}},
+  huevito:{
+    shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.016):0;burst(t+d,R(5000,8500),R(1,2),'bandpass',0.018+0.025*v,(i?0.4:0.7)*v*(1-d*15),0.001)}},
+    knock(t,v){burst(t,R(3500,4500),1,'bandpass',0.04,0.6*v)},
+    lump:{r:0.014,e:0.05}},
   pandereta:{
-    grain(t,v){burst(t,R(5500,9800),R(6,11),'bandpass',R(0.14,0.3),0.42*v,0.001);if(Math.random()<.5)burst(t,R(3800,5000),R(8,12),'bandpass',R(0.08,0.16),0.2*v,0.001)},
+    shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.022):0;burst(t+d,R(5500,9800),R(6,11),'bandpass',R(0.16,0.3),(i?0.34:0.5)*v,0.001)}
+      burst(t,R(3800,5000),R(8,12),'bandpass',0.12,0.3*v,0.001)},
     knock(t,v){tone(t,200,105,0.16,0.9*v);burst(t,900,1.2,'bandpass',0.05,0.5*v)},
-    sw:0.05,swf:8500,body:{n:5,r:0.013,rs:0.002,e:0.35,es:0.04}},
+    lump:{r:0.016,e:0.08}},
   tapas:{
-    grain(t,v){burst(t,R(2300,4300),R(4,8),'bandpass',R(0.05,0.11),0.6*v,0.001)},
+    shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.03):0;burst(t+d,R(2300,4300),R(4,8),'bandpass',R(0.05,0.1),(i?0.45:0.65)*v,0.001)}},
     knock(t,v){burst(t,1800,1,'bandpass',0.05,0.45*v)},
-    sw:0.05,swf:3500,body:{n:6,r:0.012,rs:0.002,e:0.45,es:0.04}}
+    lump:{r:0.017,e:0.06}}
 };
-function setSwoosh(){if(swF)swF.frequency.value=inst[state.inst].swf}
-let lim=[];
-function grain(v){
-  if(!ctx)return;const t=ctx.currentTime;
-  lim=lim.filter(x=>t-x<0.015);if(lim.length>=4)return;lim.push(t);
-  inst[state.inst].grain(t+R(0,0.004),Math.min(1,v));
-}
-
 /* ---------- Estado y efecto visual ---------- */
 let state={inst:'maracas',sens:7};
 let hits=0,lastStroke=0;
@@ -173,9 +170,8 @@ function stroke(v){
 /* Golpe con la mano (toque en pantalla): todas las piezas chocan casi a la vez. */
 function hitBurst(v,knock){
   init();if(!ctx)return;v=Math.max(0.55,Math.min(1,v));
-  const I=inst[state.inst],t=ctx.currentTime,k=4+Math.round(3*v);
-  for(let i=0;i<k;i++)I.grain(t+R(0,0.025),v*R(0.6,1));
-  if(knock)I.knock(t,v);
+  const n=performance.now();if(n-lastShake<REFRACT&&!knock)return;lastShake=n;
+  const I=inst[state.inst],t=ctx.currentTime;I.shake(t,v);if(knock)I.knock(t,v);
   lastStroke=0;stroke(v);
 }
 
@@ -195,7 +191,7 @@ stage.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventD
 addEventListener('keydown',e=>{if(e.repeat||e.target.closest?.('input,button,#stage'))return;if(e.key===' '){e.preventDefault();hitBurst(0.85,true)}});
 for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
 $('start').addEventListener('click',e=>{e.stopPropagation();init();$('start').hidden=true;if(!framed&&hasMotion&&!motionOn)motionStart();else hitBurst(0.8,true)});
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();makeBody();setSwoosh();init();if(!motionOn)hitBurst(0.7,false)});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();makeBody();init();if(!motionOn)hitBurst(0.7,false)});
 $('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').textContent=state.sens});
 
 /* ---------- Movimiento: piezas sueltas dentro del instrumento ----------
@@ -203,11 +199,12 @@ $('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').tex
    de las semillas (o sonajas) contra la pared cuando la mano frena y cambia de dirección.
    Se simulan unas pocas piezas dentro de una esfera que se mueve con el celular: cada choque
    suena con fuerza según la velocidad del impacto. */
-let motionOn=false,got=false,lock=null,lastT=0,quietN=0,beads=[],G=[0,0,0],gInit=false;
-const VMIN=0.1;
+let motionOn=false,got=false,lock=null,lastT=0,quietN=0,beads=[],G=[0,0,0],gInit=false,lastShake=0,lvlV=0;
+/* VMIN: impacto mínimo que suena (m/s). REFRACT: tiempo mínimo entre golpes (ms), para que no se encadenen. */
+const VMIN=0.13,REFRACT=95;
 function makeBody(){
-  const c=inst[state.inst].body;
-  beads=[...Array(c.n)].map((_,i)=>({p:[0,0,0],v:[0,0,0],r:c.r+i*c.rs,e:c.e+i*c.es}));
+  const c=inst[state.inst].lump;
+  beads=[{p:[0,0,0],v:[0,0,0],r:c.r,e:c.e}];
   quietN=25;
 }
 /* Sensores: aceleración sin gravedad (calculada por el iPhone), giroscopio y gravedad.
@@ -251,26 +248,23 @@ function onMotion(e){
     $('diag').textContent=`Sensores: ${hz} lecturas/s · movimiento ${pkLin.toFixed(1)} m/s² · giro ${Math.round(pkRot)} °/s${rr&&rr.alpha!=null?'':' · sin giroscopio'}`}
     diagT=now;nEv=0;pkLin=0;pkRot=0}
   if(quietN>0)quietN--;
-  const N=4,h=dt/N,silent=quietN>0;let best=0,energy=0;
-  for(const b of beads){
-    for(let s=0;s<N;s++){
-      for(let j=0;j<3;j++){b.v[j]=(b.v[j]+f[j]*h)*(1-1.2*h);b.p[j]+=b.v[j]*h}
-      const d=Math.hypot(b.p[0],b.p[1],b.p[2]);
-      if(d>b.r){
-        const n=[b.p[0]/d,b.p[1]/d,b.p[2]/d],vn=b.v[0]*n[0]+b.v[1]*n[1]+b.v[2]*n[2];
-        for(let j=0;j<3;j++)b.p[j]=n[j]*b.r;
-        if(vn>0){
-          for(let j=0;j<3;j++)b.v[j]=(b.v[j]-(1+b.e)*vn*n[j])*0.96;
-          if(vn>VMIN&&!silent){grain(0.3+(vn-VMIN)/1.1);if(vn>best)best=vn}
-        }
-      }
+  const N=4,h=dt/N,silent=quietN>0,b=beads[0];let imp=0;
+  for(let st=0;st<N;st++){
+    for(let j=0;j<3;j++){b.v[j]=(b.v[j]+f[j]*h)*(1-1.5*h);b.p[j]+=b.v[j]*h}
+    const d=Math.hypot(b.p[0],b.p[1],b.p[2]);
+    if(d>b.r){
+      const n=[b.p[0]/d,b.p[1]/d,b.p[2]/d],vn=b.v[0]*n[0]+b.v[1]*n[1]+b.v[2]*n[2];
+      for(let j=0;j<3;j++)b.p[j]=n[j]*b.r;
+      if(vn>0){for(let j=0;j<3;j++)b.v[j]=(b.v[j]-(1+b.e)*vn*n[j])*0.85;if(vn>imp)imp=vn}
     }
-    energy+=Math.hypot(b.v[0],b.v[1],b.v[2]);
   }
-  if(best>0.3)stroke(Math.min(1,0.4+best/2));
-  const lvl=Math.min(1,energy/(beads.length*0.9));
-  if(swG&&ctx)swG.gain.setTargetAtTime(silent?0:lvl*inst[state.inst].sw,ctx.currentTime,0.03);
-  $('lvl').style.width=(lvl*100).toFixed(0)+'%';
+  if(imp>VMIN&&!silent&&now-lastShake>REFRACT){
+    lastShake=now;
+    const v=Math.min(1,0.4+(imp-VMIN)/1.4);
+    init();if(ctx)inst[state.inst].shake(ctx.currentTime,v);
+    stroke(v);lvlV=v;
+  }
+  lvlV*=0.82;$('lvl').style.width=(lvlV*100).toFixed(0)+'%';
 }
 async function motionStart(){
   init();
@@ -290,7 +284,6 @@ async function motionStart(){
 }
 function motionStop(){
   removeEventListener('devicemotion',onMotion);motionOn=false;
-  if(swG&&ctx)swG.gain.setTargetAtTime(0,ctx.currentTime,0.03);
   $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Prender sensores del celular';
   $('sensRow').hidden=true;$('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
   try{lock?.release()}catch(e){}lock=null;
@@ -302,7 +295,6 @@ if(!framed&&hasMotion){
 }
 document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='visible'&&motionOn){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
-  else if(swG&&ctx)swG.gain.setTargetAtTime(0,ctx.currentTime,0.02);
 });
 
 /* ---------- Arranque ---------- */
