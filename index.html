@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Maracas de novena</title>
+<meta name="claude:search" content="Instrumento de percusión navideño para el teléfono: maracas, pandereta y sonajero de tapitas que suenan al tocar, al frotar la pantalla o al agitar el celular con el acelerómetro. Fondo rojo festivo con dibujos grandes del instrumento que se sacude con cada golpe. Parecido a una app de shaker o tambourine para acompañar villancicos y novenas de aguinaldos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#a3122f,#2a0710);--ink:light-dark(#fff8ea,#fff1dc);--panel:light-dark(#86102a,#3d0b18);--gold:#ffc531;--pine:light-dark(#0e4d33,#0d3d29);--soft:light-dark(#ffd9c9,#e9b9a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;min-height:100dvh;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:760px;width:100%;margin:0 auto}
+h1{font:400 clamp(30px,8vw,46px)/1.05 "Lilita One",system-ui,sans-serif;margin:0;color:var(--gold)}
+#count{font-weight:800;color:var(--soft);font-size:15px}
+</style>
+<header><h1>Maracas de novena</h1><span id="count" aria-live="off">0 golpes</span></header>
+
+<style>
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel);padding:5px;border-radius:16px;margin:12px auto 0;max-width:760px;width:100%}
+nav button{border:0;background:none;padding:10px 4px;min-height:44px;border-radius:12px;font-weight:800;font-size:16px}
+nav button[aria-pressed=true]{background:var(--gold);color:#3a0712}
+</style>
+<nav aria-label="Instrumento">
+<button id="b-maracas" data-i="maracas" aria-pressed="true">Maracas</button>
+<button id="b-pandereta" data-i="pandereta" aria-pressed="false">Pandereta</button>
+<button id="b-tapas" data-i="tapas" aria-pressed="false">Tapitas</button>
+</nav>
+
+<style>
+#stage{position:relative;flex:1;min-height:48vh;margin:12px auto 0;max-width:760px;width:100%;border-radius:28px;background:radial-gradient(circle at 50% 45%,#ffe08a55,transparent 62%),var(--panel);touch-action:none;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+#art{width:min(78%,52vh);aspect-ratio:1;display:block;pointer-events:none}
+#art svg{width:100%;height:100%;display:block}
+.ring{position:absolute;left:50%;top:50%;width:60%;aspect-ratio:1;border:4px solid var(--gold);border-radius:50%;translate:-50% -50%;opacity:0;pointer-events:none}
+#start{position:absolute;inset:0;border:0;background:#2a0710cc;display:grid;place-content:center;gap:6px;text-align:center;padding:20px}
+#start b{font:400 clamp(26px,7vw,38px)/1.1 "Lilita One",system-ui,sans-serif;color:var(--gold)}
+#start span{color:var(--soft);font-size:16px}
+#start[hidden]{display:none}
+</style>
+<div id="stage" tabindex="0" role="button" aria-label="Tocar el instrumento">
+<div class="ring" id="ring"></div>
+<div id="art"></div>
+<button id="start"><b>Tocar para empezar</b><span>Sube el volumen al máximo</span></button>
+</div>
+
+<style>
+footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
+#status{margin:0;font-size:16px;color:var(--soft);text-align:center;min-height:1.5em}
+#motion{border:0;background:var(--gold);color:#3a0712;font:400 22px/1.1 "Lilita One",system-ui,sans-serif;border-radius:18px;min-height:64px;width:100%}
+#motion[aria-pressed=true]{background:var(--pine);color:var(--ink)}
+#motion[hidden],#sensRow[hidden]{display:none}
+#sensRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;font-weight:700}
+#sens{width:100%;accent-color:var(--gold);height:44px}
+#meter{height:6px;border-radius:3px;background:var(--panel);overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:var(--gold);transition:width .08s}
+</style>
+<footer>
+<p id="status">Toca la pantalla, o frótala de arriba a abajo para sacudir.</p>
+<button id="motion" hidden aria-pressed="false">Agitar el iPhone</button>
+<div id="sensRow" hidden><label for="sens">Sensibilidad</label><input id="sens" type="range" min="1" max="10" value="7"><span id="sensV">7</span></div>
+<div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const framed=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const hasMotion='DeviceMotionEvent' in window;
+
+/* ---------- Dibujos ---------- */
+const maraca=(rot,stripe)=>`<g transform="rotate(${rot} 150 160)">
+<rect x="140" y="150" width="20" height="125" rx="9" fill="#6b3a1e"/><rect x="143" y="150" width="6" height="125" rx="3" fill="#8f5530"/>
+<ellipse cx="150" cy="95" rx="58" ry="70" fill="#ffc531"/>
+<clipPath id="c${rot}"><ellipse cx="150" cy="95" rx="58" ry="70"/></clipPath>
+<g clip-path="url(#c${rot})"><rect x="80" y="92" width="140" height="18" fill="#1f4fbf"/><rect x="80" y="110" width="140" height="18" fill="${stripe}"/><rect x="80" y="58" width="140" height="7" fill="#fff6d6"/></g>
+<ellipse cx="128" cy="62" rx="14" ry="22" fill="#fff6" />
+<ellipse cx="150" cy="95" rx="58" ry="70" fill="none" stroke="#3a0712" stroke-width="4"/></g>`;
+const jingle=(a)=>{const r=Math.PI*a/180,x=150+108*Math.cos(r),y=150+108*Math.sin(r);return `<g transform="rotate(${a+90} ${x} ${y})"><rect x="${x-15}" y="${y-9}" width="30" height="18" rx="4" fill="#3a0712"/><ellipse cx="${x-5}" cy="${y}" rx="11" ry="11" fill="#dfe3ea" stroke="#7d838d" stroke-width="2.5"/><ellipse cx="${x+5}" cy="${y}" rx="11" ry="11" fill="#c9ced6" stroke="#7d838d" stroke-width="2.5"/></g>`};
+const cap=(x,y,c)=>`<circle cx="${x}" cy="${y}" r="15" fill="${c}" stroke="#3a0712" stroke-width="3" stroke-dasharray="4 3"/><circle cx="${x}" cy="${y}" r="7" fill="#fff4"/>`;
+const capCols=['#d7263d','#ffc531','#d9dde3','#1f4fbf','#ffc531','#d7263d','#d9dde3','#1f4fbf','#d7263d','#ffc531','#d9dde3'];
+const art={
+maracas:`<svg viewBox="0 0 300 300">${maraca(-24,'#d7263d')}${maraca(24,'#d7263d')}</svg>`,
+pandereta:`<svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="124" fill="#b9762f" stroke="#3a0712" stroke-width="5"/><circle cx="150" cy="150" r="96" fill="#f7e8c6" stroke="#3a0712" stroke-width="4"/><circle cx="150" cy="150" r="70" fill="none" stroke="#e6d3a8" stroke-width="3"/>${[0,45,90,135,180,225,270,315].map(a=>jingle(a+22.5)).join('')}<path d="M118 150 h64 M150 118 v64" stroke="#d7263d" stroke-width="10" stroke-linecap="round" opacity=".85"/><circle cx="150" cy="150" r="12" fill="#ffc531" stroke="#3a0712" stroke-width="3"/></svg>`,
+tapas:`<svg viewBox="0 0 300 300"><path d="M60 175 C60 70 240 70 240 175" fill="none" stroke="#7d838d" stroke-width="6"/><rect x="40" y="170" width="220" height="24" rx="12" fill="#6b3a1e" stroke="#3a0712" stroke-width="4"/><rect x="128" y="194" width="44" height="80" rx="14" fill="#6b3a1e" stroke="#3a0712" stroke-width="4"/>${capCols.map((c,i)=>{const t=i/(capCols.length-1),u=1-t,x=u*u*u*60+3*u*u*t*60+3*u*t*t*240+t*t*t*240,y=u*u*u*175+3*u*u*t*70+3*u*t*t*70+t*t*t*175;return cap(x,y,c)}).join('')}</svg>`
+};
+
+/* ---------- Sonido ---------- */
+let ctx,noise,out;
+function init(){
+  try{
+    if(!ctx){
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      const post=ctx.createGain();post.gain.value=1.7;const comp=ctx.createDynamicsCompressor();comp.threshold.value=-20;comp.knee.value=4;comp.ratio.value=14;comp.attack.value=0.001;comp.release.value=0.09;out=ctx.createGain();out.gain.value=2.6;out.connect(comp);comp.connect(post);post.connect(ctx.destination);
+      noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    }
+    if(navigator.audioSession)navigator.audioSession.type='playback';
+    if(ctx.state!=='running')ctx.resume();
+  }catch(e){}
+}
+function burst(t,f,q,type,dur,gain,atk=0.003){
+  const s=ctx.createBufferSource();s.buffer=noise;
+  const fl=ctx.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;
+  const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(gain,t+atk);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(fl);fl.connect(g);g.connect(out);s.start(t,Math.random()*0.9,dur+0.05);
+}
+function tone(t,f1,f2,dur,gain){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+0.02);
+}
+const R=(a,b)=>a+Math.random()*(b-a);
+const play={
+  maracas(v){const t=ctx.currentTime;burst(t,R(2400,3000),0.9,'bandpass',0.06+0.05*v,0.8*v);burst(t,R(4200,5600),0.8,'bandpass',0.05+0.06*v,1*v);burst(t+0.012,R(6500,8000),1,'highpass',0.04+0.04*v,0.45*v);burst(t+R(.03,.05),R(5000,6500),1.2,'bandpass',0.05,0.18*v)},
+  pandereta(v){const t=ctx.currentTime;tone(t,200,105,0.16,0.9*v);burst(t,900,1.2,'bandpass',0.05,0.5*v);for(let i=0;i<7;i++)burst(t+R(0,0.03),R(5500,9500),R(5,10),'bandpass',R(0.2,0.35),0.5*v,0.002)},
+  tapas(v){const t=ctx.currentTime;for(let i=0;i<7;i++)burst(t+R(0,0.05),R(2300,4300),R(4,8),'bandpass',R(0.06,0.12),0.6*v,0.001);burst(t,1800,1,'bandpass',0.05,0.45*v)}
+};
+
+/* ---------- Estado ---------- */
+let state={inst:'maracas',sens:7};
+let hits=0,lastHit=0;
+function render(){
+  $('art').innerHTML=art[state.inst];
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===state.inst));
+  $('sens').value=state.sens;$('sensV').textContent=state.sens;
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+function hit(v){
+  const now=performance.now();if(now-lastHit<35)return;lastHit=now;
+  init();if(!ctx)return;
+  v=Math.max(0.55,Math.min(1,v));play[state.inst](v);
+  hits++;$('count').textContent=hits+(hits===1?' golpe':' golpes');
+  if(still.matches)return;
+  const a=$('art'),d=(Math.random()<.5?-1:1)*(4+10*v);
+  a.animate([{transform:'rotate(0) scale(1)'},{transform:`rotate(${d}deg) scale(${1+0.06*v})`},{transform:'rotate(0) scale(1)'}],{duration:140,easing:'ease-out'});
+  $('ring').animate([{opacity:.7*v,transform:'scale(.85)'},{opacity:0,transform:'scale(1.35)'}],{duration:320,easing:'ease-out'});
+}
+
+/* ---------- Tocar y frotar ---------- */
+const stage=$('stage'),tr=new Map();
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('#start'))return;stage.setPointerCapture?.(e.pointerId);tr.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp,d:0,v:0});hit(0.85)});
+stage.addEventListener('pointermove',e=>{
+  const p=tr.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y,dt=Math.max(1,e.timeStamp-p.t);
+  const ax=Math.abs(dy)>=Math.abs(dx)?dy:dx,s=Math.sign(ax),sp=Math.hypot(dx,dy)/dt;
+  if(s&&p.d&&s!==p.d&&p.v>0.3)hit(0.35+p.v/2.2);
+  if(s&&Math.abs(ax)>2)p.d=s;
+  p.v=p.v*0.55+sp*0.45;p.x=e.clientX;p.y=e.clientY;p.t=e.timeStamp;
+});
+for(const x of['pointerup','pointercancel'])stage.addEventListener(x,e=>tr.delete(e.pointerId));
+stage.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hit(0.85)}});
+addEventListener('keydown',e=>{if(e.repeat||e.target.closest?.('input,button,#stage'))return;if(e.key===' '){e.preventDefault();hit(0.85)}});
+for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
+$('start').addEventListener('click',e=>{e.stopPropagation();init();$('start').hidden=true;if(!framed&&hasMotion&&!motionOn)motionStart();else hit(0.8)});
+
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();init();hit(0.7)});
+$('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').textContent=state.sens});
+
+/* ---------- Acelerómetro ---------- */
+let motionOn=false,armed=true,gx=0,gy=0,gz=0,got=false,lock=null;
+function onMotion(e){
+  got=true;let x,y,z;const a=e.acceleration;
+  if(a&&a.x!=null){x=a.x;y=a.y;z=a.z}
+  else{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;gx=gx*.9+g.x*.1;gy=gy*.9+g.y*.1;gz=gz*.9+g.z*.1;x=g.x-gx;y=g.y-gy;z=g.z-gz}
+  const m=Math.hypot(x,y,z),thr=22-state.sens*1.8;
+  $('lvl').style.width=Math.min(100,m/thr*60)+'%';
+  if(armed&&m>thr){hit(0.7+(m-thr)/15);armed=false}
+  else if(m<thr*0.55)armed=true;
+}
+async function motionStart(){
+  init();
+  try{
+    if(typeof DeviceMotionEvent.requestPermission==='function'){
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=='granted'){$('status').textContent='Sin permiso para el sensor. Revisa Ajustes › Safari › Movimiento y orientación.';return}
+    }
+    addEventListener('devicemotion',onMotion);motionOn=true;got=false;
+    $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Sensor activo · tocar para apagar';
+    $('sensRow').hidden=false;$('meter').hidden=false;$('start').hidden=true;
+    $('status').textContent='¡Agita el iPhone como una maraca!';
+    try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
+    setTimeout(()=>{if(motionOn&&!got)$('status').textContent='Este dispositivo no está enviando datos de movimiento. Puedes tocar la pantalla.'},1500);
+  }catch(e){$('status').textContent='No se pudo activar el sensor. Puedes tocar la pantalla.'}
+}
+function motionStop(){
+  removeEventListener('devicemotion',onMotion);motionOn=false;
+  $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Agitar el iPhone';
+  $('sensRow').hidden=true;$('meter').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
+  try{lock?.release()}catch(e){}lock=null;
+}
+if(!framed&&hasMotion){
+  $('motion').hidden=false;
+  $('start').querySelector('b').textContent='Tocar y agitar el celular';
+  $('motion').addEventListener('click',()=>motionOn?motionStop():motionStart());
+}
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&motionOn){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}});
+
+/* ---------- Arranque ---------- */
+const h=window.claude?.hot;
+function start(d){if(d&&d.inst&&art[d.inst])state.inst=d.inst;if(d&&d.sens)state.sens=d.sens;render()}
+h?.snapshot?.(()=>state);
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+</body>
+</html>
