@@ -62,6 +62,8 @@ footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
 #sensRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;font-weight:700}
 #sens{width:100%;accent-color:var(--gold);height:44px}
 #meter{height:6px;border-radius:3px;background:var(--panel);overflow:hidden}
+#diag{margin:0;font-size:13px;color:var(--soft);text-align:center;opacity:.85}
+#diag[hidden]{display:none}
 #meter i{display:block;height:100%;width:0;background:var(--gold);transition:width .08s}
 </style>
 <footer>
@@ -69,6 +71,7 @@ footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
 <button id="motion" hidden aria-pressed="false">Agitar el iPhone</button>
 <div id="sensRow" hidden><label for="sens">Sensibilidad</label><input id="sens" type="range" min="1" max="10" value="7"><span id="sensV">7</span></div>
 <div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
+<p id="diag" hidden></p>
 </footer>
 
 <script>
@@ -136,7 +139,7 @@ const inst={
   pandereta:{
     grain(t,v){burst(t,R(5500,9800),R(6,11),'bandpass',R(0.14,0.3),0.42*v,0.001);if(Math.random()<.5)burst(t,R(3800,5000),R(8,12),'bandpass',R(0.08,0.16),0.2*v,0.001)},
     knock(t,v){tone(t,200,105,0.16,0.9*v);burst(t,900,1.2,'bandpass',0.05,0.5*v)},
-    sw:0.05,swf:8500,body:{n:5,r:0.008,rs:0.0015,e:0.55,es:0.05}},
+    sw:0.05,swf:8500,body:{n:5,r:0.013,rs:0.002,e:0.35,es:0.04}},
   tapas:{
     grain(t,v){burst(t,R(2300,4300),R(4,8),'bandpass',R(0.05,0.11),0.6*v,0.001)},
     knock(t,v){burst(t,1800,1,'bandpass',0.05,0.45*v)},
@@ -160,7 +163,7 @@ function render(){
   $('sens').value=state.sens;$('sensV').textContent=state.sens;
 }
 function stroke(v){
-  const n=performance.now();if(n-lastStroke<60)return;lastStroke=n;
+  const n=performance.now();if(n-lastStroke<75)return;lastStroke=n;
   hits++;$('count').textContent=hits+(hits===1?' golpe':' golpes');
   if(still.matches)return;
   const d=(Math.random()<.5?-1:1)*(4+10*v);
@@ -200,24 +203,55 @@ $('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').tex
    de las semillas (o sonajas) contra la pared cuando la mano frena y cambia de dirección.
    Se simulan unas pocas piezas dentro de una esfera que se mueve con el celular: cada choque
    suena con fuerza según la velocidad del impacto. */
-let motionOn=false,got=false,lock=null,lastT=0,quietUntil=0,beads=[],G=[0,0,0],gInit=false;
+let motionOn=false,got=false,lock=null,lastT=0,quietN=0,beads=[],G=[0,0,0],gInit=false;
 const VMIN=0.1;
 function makeBody(){
   const c=inst[state.inst].body;
   beads=[...Array(c.n)].map((_,i)=>({p:[0,0,0],v:[0,0,0],r:c.r+i*c.rs,e:c.e+i*c.es}));
-  quietUntil=performance.now()+400;
+  quietN=25;
 }
+/* Sensores: aceleración sin gravedad (calculada por el iPhone), giroscopio y gravedad.
+   La "cabeza" de una maraca imaginaria queda ARM metros más allá de la punta del celular:
+   un giro de muñeca la lanza aunque el celular casi no se desplace, igual que una maraca real. */
+const ARM=0.13,D2R=Math.PI/180;
+let W=[0,0,0],WD=[0,0,0],hz=0,nEv=0,pkLin=0,pkRot=0,diagT=0;
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 function onMotion(e){
-  const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  const ag=e.accelerationIncludingGravity,al=e.acceleration,rr=e.rotationRate;
+  const hasAg=ag&&ag.x!=null,hasAl=al&&al.x!=null;
+  if(!hasAg&&!hasAl)return;
   got=true;
-  const raw=[g.x,g.y,g.z],now=performance.now();
+  const now=performance.now();
   let dt=lastT?(now-lastT)/1000:1/60;lastT=now;dt=Math.min(Math.max(dt,0.004),0.05);
-  if(!gInit){G=raw.slice();gInit=true}
-  for(let j=0;j<3;j++)G[j]+=(raw[j]-G[j])*Math.min(1,dt*3);
+  /* aceleración lineal y gravedad */
+  let lin,grav;
+  if(hasAl){
+    lin=[al.x,al.y,al.z];
+    grav=hasAg?[ag.x-al.x,ag.y-al.y,ag.z-al.z]:[0,0,0];
+  }else{
+    const raw=[ag.x,ag.y,ag.z];
+    if(!gInit){G=raw.slice();gInit=true}
+    for(let j=0;j<3;j++)G[j]+=(raw[j]-G[j])*Math.min(1,dt*3);
+    lin=[0,1,2].map(j=>raw[j]-G[j]);grav=G.slice();
+  }
+  /* giroscopio: velocidad y aceleración angular (rad/s, rad/s²) */
+  let w=W;
+  if(rr&&rr.alpha!=null){
+    w=[(rr.beta||0)*D2R,(rr.gamma||0)*D2R,(rr.alpha||0)*D2R];
+    for(let j=0;j<3;j++)WD[j]=WD[j]*0.4+0.6*(w[j]-W[j])/dt;
+    W=w;
+  }
+  const r=[0,ARM,0],tang=cross(WD,r),cent=cross(w,cross(w,r));
+  const head=[0,1,2].map(j=>lin[j]+tang[j]+cent[j]);
   const k=0.5+state.sens*0.15;
-  /* El movimiento de la mano pesa más que la gravedad, para que un vaivén suave ya suene. */
-  const f=[0,1,2].map(j=>-((raw[j]-G[j])*k+G[j]*0.35));
-  const N=4,h=dt/N,silent=now<quietUntil;let best=0,energy=0;
+  const f=[0,1,2].map(j=>-(head[j]*k+grav[j]*0.3));
+  /* diagnóstico */
+  nEv++;pkLin=Math.max(pkLin,Math.hypot(...lin));pkRot=Math.max(pkRot,Math.hypot(...w)/D2R);
+  if(now-diagT>700){if(diagT){hz=Math.round(nEv*1000/(now-diagT));
+    $('diag').textContent=`Sensores: ${hz} lecturas/s · movimiento ${pkLin.toFixed(1)} m/s² · giro ${Math.round(pkRot)} °/s${rr&&rr.alpha!=null?'':' · sin giroscopio'}`}
+    diagT=now;nEv=0;pkLin=0;pkRot=0}
+  if(quietN>0)quietN--;
+  const N=4,h=dt/N,silent=quietN>0;let best=0,energy=0;
   for(const b of beads){
     for(let s=0;s<N;s++){
       for(let j=0;j<3;j++){b.v[j]=(b.v[j]+f[j]*h)*(1-1.2*h);b.p[j]+=b.v[j]*h}
@@ -245,7 +279,7 @@ async function motionStart(){
       const r=await DeviceMotionEvent.requestPermission();
       if(r!=='granted'){$('status').textContent='Sin permiso para el sensor. Revisa Ajustes › Safari › Movimiento y orientación.';return}
     }
-    makeBody();gInit=false;lastT=0;
+    makeBody();gInit=false;lastT=0;W=[0,0,0];WD=[0,0,0];diagT=0;$('diag').hidden=false;$('diag').textContent='Sensores: esperando datos…';
     addEventListener('devicemotion',onMotion);motionOn=true;got=false;
     $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Sensor activo · tocar para apagar';
     $('sensRow').hidden=false;$('meter').hidden=false;$('start').hidden=true;
@@ -258,7 +292,7 @@ function motionStop(){
   removeEventListener('devicemotion',onMotion);motionOn=false;
   if(swG&&ctx)swG.gain.setTargetAtTime(0,ctx.currentTime,0.03);
   $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Agitar el iPhone';
-  $('sensRow').hidden=true;$('meter').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
+  $('sensRow').hidden=true;$('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
   try{lock?.release()}catch(e){}lock=null;
 }
 if(!framed&&hasMotion){
