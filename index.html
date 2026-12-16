@@ -104,14 +104,49 @@ tapas:`<svg viewBox="0 0 300 300"><path d="M60 175 C60 70 240 70 240 175" fill="
    Cada choque de una semilla o sonaja es un "grano" corto de ruido filtrado.
    Muchos granos juntos forman el chasquido; un ruido continuo suave imita el roce mientras se mueven. */
 let ctx,noise,out;
+/* Síntesis PhISEM (Perry Cook): no se disparan "clics" sueltos. Cada sacudida inyecta energía;
+   mientras la energía decae, las semillas chocan al azar y excitan la resonancia del instrumento.
+   Corre en un AudioWorklet, muestra por muestra. Parámetros base del Synthesis ToolKit (a 22050 Hz). */
+const PH={
+ maracas:{sys:0.999,snd:0.95,n:25,res:[[3200,0.96,1]],out:0.0145},
+ huevito:{sys:0.9982,snd:0.95,n:64,res:[[6200,0.7,1],[9000,0.6,0.5]],out:0.032},
+ pandereta:{sys:0.9991,snd:0.95,n:32,res:[[2300,0.96,0.1],[5600,0.995,1],[8100,0.995,1]],out:0.0065},
+ tapas:{sys:0.9988,snd:0.95,n:14,res:[[2700,0.985,1],[4100,0.985,0.8],[6100,0.98,0.6]],out:0.008}
+};
+const WK=`class Shaker extends AudioWorkletProcessor{
+constructor(){super();this.e=0;this.snd=0;this.res=[];this.sys=.999;this.sd=.95;this.prob=0;this.gain=0;this.out=0;
+ this.port.onmessage=m=>{const d=m.data;if(d.p)this.set(d.p);if(d.hit)this.e=Math.min(1.2,this.e+d.hit)}}
+set(p){const k=22050/sampleRate;this.sys=Math.pow(p.sys,k);this.sd=Math.pow(p.snd,k);this.prob=p.n/1024*k;this.gain=Math.log(p.n)/Math.log(4)*40/p.n;this.out=p.out;this.e=0;this.snd=0;
+ this.res=p.res.map(r=>{const rr=Math.pow(r[1],k);return{a1:-2*rr*Math.cos(2*Math.PI*r[0]/sampleRate),a2:rr*rr,g:r[2],y1:0,y2:0}})}
+process(i,o){const c=o[0][0],R=this.res;for(let n=0;n<c.length;n++){this.e*=this.sys;if(Math.random()<this.prob)this.snd+=this.gain*this.e;
+ const x=this.snd*(Math.random()*2-1);this.snd*=this.sd;let y=0;
+ for(let j=0;j<R.length;j++){const r=R[j],v=x-r.a1*r.y1-r.a2*r.y2;y+=r.g*(v-r.y2);r.y2=r.y1;r.y1=v}
+ c[n]=y*this.out}
+ if(this.e<1e-7)this.e=0;return true}}
+registerProcessor('shaker',Shaker)`;
+let shaker=null;
+async function loadShaker(){
+  try{
+    const u=URL.createObjectURL(new Blob([WK],{type:'application/javascript'}));
+    await ctx.audioWorklet.addModule(u);
+    const n=new AudioWorkletNode(ctx,'shaker',{numberOfInputs:0,outputChannelCount:[1]});
+    n.connect(out);n.port.postMessage({p:PH[state.inst]});shaker=n;
+  }catch(e){shaker=null}
+}
+/* Una sacudida de fuerza v (0 a 1). Si el worklet no está disponible, usa ráfagas de ruido. */
+function shakeSound(v){
+  if(shaker)shaker.port.postMessage({hit:0.1+0.9*Math.pow(v,1.4)});
+  else inst[state.inst].shake(ctx.currentTime,0.45+0.55*v);
+}
 function init(){
   try{
     if(!ctx){
-      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
       const post=ctx.createGain();post.gain.value=1.7;
       const comp=ctx.createDynamicsCompressor();comp.threshold.value=-20;comp.knee.value=4;comp.ratio.value=14;comp.attack.value=0.001;comp.release.value=0.09;
       out=ctx.createGain();out.gain.value=2.6;out.connect(comp);comp.connect(post);post.connect(ctx.destination);
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+      if(ctx.audioWorklet)loadShaker();
     }
     if(navigator.audioSession)navigator.audioSession.type='playback';
     if(ctx.state!=='running')ctx.resume();
@@ -135,20 +170,20 @@ const inst={
     shake(t,v){const k=5+Math.round(2*v);burst(t,R(2400,3000),0.9,'bandpass',0.05+0.04*v,0.75*v);
       for(let i=0;i<k;i++){const d=i?R(0.003,0.026):0;burst(t+d,R(3400,6800),R(0.9,1.6),'bandpass',0.025+0.035*v,(i?0.38:0.6)*v*(1-d*12),0.001)}},
     knock(t,v){burst(t,R(2400,3000),0.9,'bandpass',0.06+0.05*v,0.8*v)},
-    lump:{r:0.02,e:0.05}},
+    lump:{r:0.007,e:0.05}},
   huevito:{
     shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.016):0;burst(t+d,R(5000,8500),R(1,2),'bandpass',0.018+0.025*v,(i?0.4:0.7)*v*(1-d*15),0.001)}},
     knock(t,v){burst(t,R(3500,4500),1,'bandpass',0.04,0.6*v)},
-    lump:{r:0.014,e:0.05}},
+    lump:{r:0.006,e:0.05}},
   pandereta:{
     shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.022):0;burst(t+d,R(5500,9800),R(6,11),'bandpass',R(0.16,0.3),(i?0.34:0.5)*v,0.001)}
       burst(t,R(3800,5000),R(8,12),'bandpass',0.12,0.3*v,0.001)},
     knock(t,v){tone(t,200,105,0.16,0.9*v);burst(t,900,1.2,'bandpass',0.05,0.5*v)},
-    lump:{r:0.016,e:0.08}},
+    lump:{r:0.006,e:0.08}},
   tapas:{
     shake(t,v){const k=4+Math.round(2*v);for(let i=0;i<k;i++){const d=i?R(0.002,0.03):0;burst(t+d,R(2300,4300),R(4,8),'bandpass',R(0.05,0.1),(i?0.45:0.65)*v,0.001)}},
     knock(t,v){burst(t,1800,1,'bandpass',0.05,0.45*v)},
-    lump:{r:0.017,e:0.06}}
+    lump:{r:0.006,e:0.06}}
 };
 /* ---------- Estado y efecto visual ---------- */
 let state={inst:'maracas',sens:7};
@@ -171,7 +206,7 @@ function stroke(v){
 function hitBurst(v,knock){
   init();if(!ctx)return;v=Math.max(0.55,Math.min(1,v));
   const n=performance.now();if(n-lastShake<REFRACT&&!knock)return;lastShake=n;
-  const I=inst[state.inst],t=ctx.currentTime;I.shake(t,v);if(knock)I.knock(t,v);
+  const I=inst[state.inst];shakeSound(v);if(knock)I.knock(ctx.currentTime,v);
   lastStroke=0;stroke(v);
 }
 
@@ -191,7 +226,7 @@ stage.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventD
 addEventListener('keydown',e=>{if(e.repeat||e.target.closest?.('input,button,#stage'))return;if(e.key===' '){e.preventDefault();hitBurst(0.85,true)}});
 for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
 $('start').addEventListener('click',e=>{e.stopPropagation();init();$('start').hidden=true;if(!framed&&hasMotion&&!motionOn)motionStart();else hitBurst(0.8,true)});
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();makeBody();init();if(!motionOn)hitBurst(0.7,false)});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();makeBody();init();shaker?.port.postMessage({p:PH[state.inst]});if(!motionOn)hitBurst(0.7,false)});
 $('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').textContent=state.sens});
 
 /* ---------- Movimiento: piezas sueltas dentro del instrumento ----------
@@ -201,10 +236,10 @@ $('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').tex
    suena con fuerza según la velocidad del impacto. */
 let motionOn=false,got=false,lock=null,lastT=0,quietN=0,beads=[],G=[0,0,0],gInit=false,lastShake=0,lvlV=0;
 /* VMIN: impacto mínimo que suena (m/s). REFRACT: tiempo mínimo entre golpes (ms), para que no se encadenen. */
-const VMIN=0.13,REFRACT=95;
+const VMIN=0.06,REFRACT=70;
 function makeBody(){
   const c=inst[state.inst].lump;
-  beads=[{p:[0,0,0],v:[0,0,0],r:c.r,e:c.e}];
+  beads=[{p:[0,0,0],v:[0,0,0],r:c.r,e:c.e,fly:[false,false,false]}];
   quietN=25;
 }
 /* Sensores: aceleración sin gravedad (calculada por el iPhone), giroscopio y gravedad.
@@ -238,8 +273,8 @@ function onMotion(e){
     for(let j=0;j<3;j++)WD[j]=WD[j]*0.4+0.6*(w[j]-W[j])/dt;
     W=w;
   }
-  const r=[0,ARM,0],tang=cross(WD,r),cent=cross(w,cross(w,r));
-  const head=[0,1,2].map(j=>lin[j]+tang[j]+cent[j]);
+  const tang=cross(WD,[0,ARM,0]);
+  const head=[0,1,2].map(j=>lin[j]+tang[j]);
   const k=0.5+state.sens*0.15;
   const f=[0,1,2].map(j=>-(head[j]*k+grav[j]*0.3));
   /* diagnóstico */
@@ -251,18 +286,21 @@ function onMotion(e){
   const N=4,h=dt/N,silent=quietN>0,b=beads[0];let imp=0;
   for(let st=0;st<N;st++){
     for(let j=0;j<3;j++){b.v[j]=(b.v[j]+f[j]*h)*(1-1.5*h);b.p[j]+=b.v[j]*h}
-    const d=Math.hypot(b.p[0],b.p[1],b.p[2]);
-    if(d>b.r){
-      const n=[b.p[0]/d,b.p[1]/d,b.p[2]/d],vn=b.v[0]*n[0]+b.v[1]*n[1]+b.v[2]*n[2];
-      for(let j=0;j<3;j++)b.p[j]=n[j]*b.r;
-      if(vn>0){for(let j=0;j<3;j++)b.v[j]=(b.v[j]-(1+b.e)*vn*n[j])*0.85;if(vn>imp)imp=vn}
+    /* Caja en vez de esfera: en cada eje las semillas vuelan libres entre dos paredes planas,
+       así un vaivén siempre termina en un choque de frente y no en un deslizamiento. */
+    for(let j=0;j<3;j++){
+      if(b.p[j]>b.r||b.p[j]<-b.r){
+        const sg=Math.sign(b.p[j]),vn=b.v[j]*sg;b.p[j]=sg*b.r;
+        if(vn>0){b.v[j]=-b.e*b.v[j];if(b.fly[j]&&vn>imp)imp=vn}
+        b.fly[j]=false;
+      }else if(Math.abs(b.p[j])<b.r*0.5)b.fly[j]=true; /* solo cuenta si de verdad voló desde la otra pared */
     }
   }
   if(imp>VMIN&&!silent&&now-lastShake>REFRACT){
     lastShake=now;
-    const v=Math.min(1,0.4+(imp-VMIN)/1.4);
-    init();if(ctx)inst[state.inst].shake(ctx.currentTime,v);
-    stroke(v);lvlV=v;
+    const v=Math.min(1,(imp-VMIN)/1.3);
+    init();if(ctx)shakeSound(v);
+    stroke(0.3+0.7*v);lvlV=0.25+0.75*v;
   }
   lvlV*=0.82;$('lvl').style.width=(lvlV*100).toFixed(0)+'%';
 }
