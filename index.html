@@ -33,9 +33,9 @@ nav button{border:0;background:none;padding:10px 4px;min-height:44px;border-radi
 nav button[aria-pressed=true]{background:var(--gold);color:#3a0712}
 </style>
 <nav aria-label="Instrumento">
-<button id="b-maracas" data-i="maracas" aria-pressed="true">Maracas</button>
+<button id="b-pandereta" data-i="pandereta" aria-pressed="true">Pandereta</button>
+<button id="b-maracas" data-i="maracas" aria-pressed="false">Maracas</button>
 <button id="b-huevito" data-i="huevito" aria-pressed="false">Huevito</button>
-<button id="b-pandereta" data-i="pandereta" aria-pressed="false">Pandereta</button>
 <button id="b-tapas" data-i="tapas" aria-pressed="false">Tapitas</button>
 </nav>
 
@@ -44,15 +44,10 @@ nav button[aria-pressed=true]{background:var(--gold);color:#3a0712}
 #art{width:min(78%,52vh);aspect-ratio:1;display:block;pointer-events:none}
 #art svg{width:100%;height:100%;display:block}
 .ring{position:absolute;left:50%;top:50%;width:60%;aspect-ratio:1;border:4px solid var(--gold);border-radius:50%;translate:-50% -50%;opacity:0;pointer-events:none}
-#start{position:absolute;inset:0;border:0;background:#2a0710cc;display:grid;place-content:center;gap:6px;text-align:center;padding:20px}
-#start b{font:400 clamp(26px,7vw,38px)/1.1 "Lilita One",system-ui,sans-serif;color:var(--gold)}
-#start span{color:var(--soft);font-size:16px}
-#start[hidden]{display:none}
 </style>
 <div id="stage" tabindex="0" role="button" aria-label="Tocar el instrumento">
 <div class="ring" id="ring"></div>
 <div id="art"></div>
-<button id="start"><b>Tocar para empezar</b><span>Sube el volumen al máximo</span></button>
 </div>
 
 <style>
@@ -69,8 +64,8 @@ footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
 #meter i{display:block;height:100%;width:0;background:var(--gold);transition:width .08s}
 </style>
 <footer>
-<p id="status">Toca la pantalla, o frótala de arriba a abajo para sacudir.</p>
-<button id="motion" hidden aria-pressed="false">Prender sensores del celular</button>
+<p id="status">Toca la pantalla para sonar, o frótala de arriba a abajo.</p>
+<button id="motion" hidden aria-pressed="false">Prender sensores del celular (opcional)</button>
 <div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
 <p id="diag" hidden></p>
 </footer>
@@ -161,7 +156,7 @@ function tone(t,f1,f2,dur,gain){
 }
 const R=(a,b)=>a+Math.random()*(b-a);
 /* ---------- Estado y efecto visual ---------- */
-let state={inst:'maracas'};
+let state={inst:'pandereta'};
 let hits=0,lastStroke=0,lastTap=0;
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 function render(){
@@ -186,7 +181,7 @@ function hitBurst(v,knock){
 
 /* ---------- Tocar y frotar ---------- */
 const stage=$('stage'),tr=new Map();
-stage.addEventListener('pointerdown',e=>{if(e.target.closest('#start'))return;stage.setPointerCapture?.(e.pointerId);tr.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp,d:0,v:0});hitBurst(0.85,true)});
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture?.(e.pointerId);tr.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp,d:0,v:0});hitBurst(0.85,true)});
 stage.addEventListener('pointermove',e=>{
   const p=tr.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y,dt=Math.max(1,e.timeStamp-p.t);
@@ -199,7 +194,6 @@ for(const x of['pointerup','pointercancel'])stage.addEventListener(x,e=>tr.delet
 stage.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();hitBurst(0.85,true)}});
 addEventListener('keydown',e=>{if(e.repeat||e.target.closest?.('input,button,#stage'))return;if(e.key===' '){e.preventDefault();hitBurst(0.85,true)}});
 for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
-$('start').addEventListener('click',e=>{e.stopPropagation();init();$('start').hidden=true;if(!framed&&hasMotion&&!motionOn)motionStart();else hitBurst(0.8,true)});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();init();if(!motionOn)hitBurst(0.7,false)});
 
 /* ---------- Movimiento: un golpe por sacudida ----------
@@ -274,7 +268,7 @@ async function motionStart(){
     resetMotion();$('diag').hidden=false;$('diag').textContent='Sensores: esperando datos…';
     addEventListener('devicemotion',onMotion);motionOn=true;got=false;
     $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Apagar sensores del celular';
-    $('meter').hidden=false;$('start').hidden=true;
+    $('meter').hidden=false;
     $('status').textContent='Muévelo con la mano como de verdad: suena en cada cambio de dirección.';
     try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
     setTimeout(()=>{if(motionOn&&!got)$('status').textContent='Este dispositivo no está enviando datos de movimiento. Puedes tocar la pantalla.'},1500);
@@ -282,13 +276,12 @@ async function motionStart(){
 }
 function motionStop(){
   removeEventListener('devicemotion',onMotion);motionOn=false;
-  $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Prender sensores del celular';
-  $('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
+  $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Prender sensores del celular (opcional)';
+  $('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla para sonar, o frótala de arriba a abajo.';
   try{lock?.release()}catch(e){}lock=null;
 }
 if(!framed&&hasMotion){
   $('motion').hidden=false;
-  $('start').querySelector('b').textContent='Prender sensores del celular';
   $('motion').addEventListener('click',()=>motionOn?motionStop():motionStart());
 }
 document.addEventListener('visibilitychange',async()=>{
