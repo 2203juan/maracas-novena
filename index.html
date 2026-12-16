@@ -71,7 +71,6 @@ footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
 <footer>
 <p id="status">Toca la pantalla, o frótala de arriba a abajo para sacudir.</p>
 <button id="motion" hidden aria-pressed="false">Prender sensores del celular</button>
-<div id="sensRow" hidden><label for="sens">Sensibilidad</label><input id="sens" type="range" min="1" max="10" value="7"><span id="sensV">7</span></div>
 <div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
 <p id="diag" hidden></p>
 </footer>
@@ -104,39 +103,17 @@ tapas:`<svg viewBox="0 0 300 300"><path d="M60 175 C60 70 240 70 240 175" fill="
    Cada choque de una semilla o sonaja es un "grano" corto de ruido filtrado.
    Muchos granos juntos forman el chasquido; un ruido continuo suave imita el roce mientras se mueven. */
 let ctx,noise,out;
-/* Síntesis PhISEM (Perry Cook): no se disparan "clics" sueltos. Cada sacudida inyecta energía;
-   mientras la energía decae, las semillas chocan al azar y excitan la resonancia del instrumento.
-   Corre en un AudioWorklet, muestra por muestra. Parámetros base del Synthesis ToolKit (a 22050 Hz). */
-const PH={
- maracas:{sys:0.999,snd:0.95,n:25,res:[[3200,0.96,1]],out:0.0145},
- huevito:{sys:0.9982,snd:0.95,n:64,res:[[6200,0.7,1],[9000,0.6,0.5]],out:0.032},
- pandereta:{sys:0.9991,snd:0.95,n:32,res:[[2300,0.96,0.1],[5600,0.995,1],[8100,0.995,1]],out:0.0065},
- tapas:{sys:0.9988,snd:0.95,n:14,res:[[2700,0.985,1],[4100,0.985,0.8],[6100,0.98,0.6]],out:0.008}
+/* Un golpe seco por sacudida: una sola ráfaga de ruido con ataque inmediato y caída corta,
+   filtrada con la resonancia del instrumento. Sin cola ni rebotes, para que nunca suene doble. */
+const DRY={
+  maracas:[[3200,1.1,0.045,1],[6200,1.4,0.03,0.5]],
+  huevito:[[6500,1.3,0.03,1],[9500,1.5,0.022,0.45]],
+  pandereta:[[5600,9,0.13,0.6],[8100,10,0.11,0.5],[3900,7,0.07,0.3],[6500,1,0.03,0.5]],
+  tapas:[[2700,6,0.06,0.7],[4100,7,0.055,0.6],[6100,5,0.04,0.4],[3300,1,0.025,0.5]]
 };
-const WK=`class Shaker extends AudioWorkletProcessor{
-constructor(){super();this.e=0;this.snd=0;this.res=[];this.sys=.999;this.sd=.95;this.prob=0;this.gain=0;this.out=0;
- this.port.onmessage=m=>{const d=m.data;if(d.p)this.set(d.p);if(d.hit)this.e=Math.min(1.2,this.e+d.hit)}}
-set(p){const k=22050/sampleRate;this.sys=Math.pow(p.sys,k);this.sd=Math.pow(p.snd,k);this.prob=p.n/1024*k;this.gain=Math.log(p.n)/Math.log(4)*40/p.n;this.out=p.out;this.e=0;this.snd=0;
- this.res=p.res.map(r=>{const rr=Math.pow(r[1],k);return{a1:-2*rr*Math.cos(2*Math.PI*r[0]/sampleRate),a2:rr*rr,g:r[2],y1:0,y2:0}})}
-process(i,o){const c=o[0][0],R=this.res;for(let n=0;n<c.length;n++){this.e*=this.sys;if(Math.random()<this.prob)this.snd+=this.gain*this.e;
- const x=this.snd*(Math.random()*2-1);this.snd*=this.sd;let y=0;
- for(let j=0;j<R.length;j++){const r=R[j],v=x-r.a1*r.y1-r.a2*r.y2;y+=r.g*(v-r.y2);r.y2=r.y1;r.y1=v}
- c[n]=y*this.out}
- if(this.e<1e-7)this.e=0;return true}}
-registerProcessor('shaker',Shaker)`;
-let shaker=null;
-async function loadShaker(){
-  try{
-    const u=URL.createObjectURL(new Blob([WK],{type:'application/javascript'}));
-    await ctx.audioWorklet.addModule(u);
-    const n=new AudioWorkletNode(ctx,'shaker',{numberOfInputs:0,outputChannelCount:[1]});
-    n.connect(out);n.port.postMessage({p:PH[state.inst]});shaker=n;
-  }catch(e){shaker=null}
-}
-/* Una sacudida de fuerza v (0 a 1). Si el worklet no está disponible, usa ráfagas de ruido. */
 function shakeSound(v){
-  if(shaker)shaker.port.postMessage({hit:0.1+0.9*Math.pow(v,1.4)});
-  else inst[state.inst].shake(ctx.currentTime,0.45+0.55*v);
+  const t=ctx.currentTime,g=0.3+0.7*v,d=0.75+0.25*v;
+  for(const [f,q,dur,a] of DRY[state.inst])burst(t,f*R(0.97,1.03),q,'bandpass',dur*d,a*g,0.001);
 }
 function init(){
   try{
@@ -146,7 +123,6 @@ function init(){
       const comp=ctx.createDynamicsCompressor();comp.threshold.value=-20;comp.knee.value=4;comp.ratio.value=14;comp.attack.value=0.001;comp.release.value=0.09;
       out=ctx.createGain();out.gain.value=2.6;out.connect(comp);comp.connect(post);post.connect(ctx.destination);
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-      if(ctx.audioWorklet)loadShaker();
     }
     if(navigator.audioSession)navigator.audioSession.type='playback';
     if(ctx.state!=='running')ctx.resume();
@@ -186,13 +162,12 @@ const inst={
     lump:{r:0.006,e:0.06}}
 };
 /* ---------- Estado y efecto visual ---------- */
-let state={inst:'maracas',sens:7};
-let hits=0,lastStroke=0;
+let state={inst:'maracas'};
+let hits=0,lastStroke=0,lastTap=0;
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 function render(){
   $('art').innerHTML=art[state.inst];
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===state.inst));
-  $('sens').value=state.sens;$('sensV').textContent=state.sens;
 }
 function stroke(v){
   const n=performance.now();if(n-lastStroke<75)return;lastStroke=n;
@@ -205,7 +180,7 @@ function stroke(v){
 /* Golpe con la mano (toque en pantalla): todas las piezas chocan casi a la vez. */
 function hitBurst(v,knock){
   init();if(!ctx)return;v=Math.max(0.55,Math.min(1,v));
-  const n=performance.now();if(n-lastShake<REFRACT&&!knock)return;lastShake=n;
+  const n=performance.now();if(n-lastTap<70&&!knock)return;lastTap=n;
   const I=inst[state.inst];shakeSound(v);if(knock)I.knock(ctx.currentTime,v);
   lastStroke=0;stroke(v);
 }
@@ -226,28 +201,22 @@ stage.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventD
 addEventListener('keydown',e=>{if(e.repeat||e.target.closest?.('input,button,#stage'))return;if(e.key===' '){e.preventDefault();hitBurst(0.85,true)}});
 for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
 $('start').addEventListener('click',e=>{e.stopPropagation();init();$('start').hidden=true;if(!framed&&hasMotion&&!motionOn)motionStart();else hitBurst(0.8,true)});
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();makeBody();init();shaker?.port.postMessage({p:PH[state.inst]});if(!motionOn)hitBurst(0.7,false)});
-$('sens').addEventListener('input',e=>{state.sens=+e.target.value;$('sensV').textContent=state.sens});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.inst=b.dataset.i;render();init();if(!motionOn)hitBurst(0.7,false)});
 
-/* ---------- Movimiento: piezas sueltas dentro del instrumento ----------
-   Como en una maraca real, el sonido no sale de la fuerza del movimiento sino del choque
-   de las semillas (o sonajas) contra la pared cuando la mano frena y cambia de dirección.
-   Se simulan unas pocas piezas dentro de una esfera que se mueve con el celular: cada choque
-   suena con fuerza según la velocidad del impacto. */
-let motionOn=false,got=false,lock=null,lastT=0,quietN=0,beads=[],G=[0,0,0],gInit=false,lastShake=0,lvlV=0;
-/* VMIN: impacto mínimo que suena (m/s). REFRACT: tiempo mínimo entre golpes (ms), para que no se encadenen. */
-const VMIN=0.06,REFRACT=70;
-function makeBody(){
-  const c=inst[state.inst].lump;
-  beads=[{p:[0,0,0],v:[0,0,0],r:c.r,e:c.e,fly:[false,false,false]}];
-  quietN=25;
-}
-/* Sensores: aceleración sin gravedad (calculada por el iPhone), giroscopio y gravedad.
-   La "cabeza" de una maraca imaginaria queda ARM metros más allá de la punta del celular:
-   un giro de muñeca la lanza aunque el celular casi no se desplace, igual que una maraca real. */
-const ARM=0.13,D2R=Math.PI/180;
-let W=[0,0,0],WD=[0,0,0],hz=0,nEv=0,pkLin=0,pkRot=0,diagT=0;
+/* ---------- Movimiento: un golpe por sacudida ----------
+   Una maraca suena cuando la mano FRENA en seco y las semillas chocan contra la pared.
+   Aquí se sigue la "cabeza" de una maraca imaginaria (ARM metros más allá del celular):
+   su aceleración (aceleración sin gravedad + giro de muñeca del giroscopio) y su velocidad.
+   Suena cuando la cabeza frena con fuerza. En un vaivén la mano frena en los dos extremos;
+   si se contaran ambos sonaría doble, así que solo suena el extremo del primer golpe
+   y el otro queda en silencio mientras dure el vaivén. El umbral se ajusta solo. */
+const ARM=0.13,D2R=Math.PI/180,THR0=2.6,REFRACT=110,LOCK=600;
+let motionOn=false,got=false,lock=null,lastT=0,G=[0,0,0],gInit=false,lastShake=0,lvlV=0;
+let W=[0,0,0],WD=[0,0,0],A=[0,0,0],V=[0,0,0],pm=0,armed=true,cdir=[0,0,0],pk=0,pol=null,warm=0;
+let hz=0,nEv=0,pkLin=0,pkRot=0,diagT=0;
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function resetMotion(){gInit=false;lastT=0;W=[0,0,0];WD=[0,0,0];A=[0,0,0];V=[0,0,0];pm=0;armed=true;pk=0;pol=null;warm=20;diagT=0}
 function onMotion(e){
   const ag=e.accelerationIncludingGravity,al=e.acceleration,rr=e.rotationRate;
   const hasAg=ag&&ag.x!=null,hasAl=al&&al.x!=null;
@@ -255,54 +224,46 @@ function onMotion(e){
   got=true;
   const now=performance.now();
   let dt=lastT?(now-lastT)/1000:1/60;lastT=now;dt=Math.min(Math.max(dt,0.004),0.05);
-  /* aceleración lineal y gravedad */
-  let lin,grav;
-  if(hasAl){
-    lin=[al.x,al.y,al.z];
-    grav=hasAg?[ag.x-al.x,ag.y-al.y,ag.z-al.z]:[0,0,0];
-  }else{
+  let lin;
+  if(hasAl)lin=[al.x,al.y,al.z];
+  else{
     const raw=[ag.x,ag.y,ag.z];
     if(!gInit){G=raw.slice();gInit=true}
     for(let j=0;j<3;j++)G[j]+=(raw[j]-G[j])*Math.min(1,dt*3);
-    lin=[0,1,2].map(j=>raw[j]-G[j]);grav=G.slice();
+    lin=[0,1,2].map(j=>raw[j]-G[j]);
   }
-  /* giroscopio: velocidad y aceleración angular (rad/s, rad/s²) */
   let w=W;
   if(rr&&rr.alpha!=null){
     w=[(rr.beta||0)*D2R,(rr.gamma||0)*D2R,(rr.alpha||0)*D2R];
     for(let j=0;j<3;j++)WD[j]=WD[j]*0.4+0.6*(w[j]-W[j])/dt;
     W=w;
   }
-  const tang=cross(WD,[0,ARM,0]);
-  const head=[0,1,2].map(j=>lin[j]+tang[j]);
-  const k=0.5+state.sens*0.15;
-  const f=[0,1,2].map(j=>-(head[j]*k+grav[j]*0.3));
-  /* diagnóstico */
+  const r=[0,ARM,0],tang=cross(WD,r),vrot=cross(w,r),leak=1-dt*4;
+  for(let j=0;j<3;j++){A[j]=A[j]*0.2+0.8*(lin[j]+tang[j]);V[j]=(V[j]+lin[j]*dt)*leak}
+  const vel=[V[0]+vrot[0],V[1]+vrot[1],V[2]+vrot[2]];
+  const m=Math.hypot(A[0],A[1],A[2]),jerk=(m-pm)/dt;pm=m;
   nEv++;pkLin=Math.max(pkLin,Math.hypot(...lin));pkRot=Math.max(pkRot,Math.hypot(...w)/D2R);
   if(now-diagT>700){if(diagT){hz=Math.round(nEv*1000/(now-diagT));
     $('diag').textContent=`Sensores: ${hz} lecturas/s · movimiento ${pkLin.toFixed(1)} m/s² · giro ${Math.round(pkRot)} °/s${rr&&rr.alpha!=null?'':' · sin giroscopio'}`}
     diagT=now;nEv=0;pkLin=0;pkRot=0}
-  if(quietN>0)quietN--;
-  const N=4,h=dt/N,silent=quietN>0,b=beads[0];let imp=0;
-  for(let st=0;st<N;st++){
-    for(let j=0;j<3;j++){b.v[j]=(b.v[j]+f[j]*h)*(1-1.5*h);b.p[j]+=b.v[j]*h}
-    /* Caja en vez de esfera: en cada eje las semillas vuelan libres entre dos paredes planas,
-       así un vaivén siempre termina en un choque de frente y no en un deslizamiento. */
-    for(let j=0;j<3;j++){
-      if(b.p[j]>b.r||b.p[j]<-b.r){
-        const sg=Math.sign(b.p[j]),vn=b.v[j]*sg;b.p[j]=sg*b.r;
-        if(vn>0){b.v[j]=-b.e*b.v[j];if(b.fly[j]&&vn>imp)imp=vn}
-        b.fly[j]=false;
-      }else if(Math.abs(b.p[j])<b.r*0.5)b.fly[j]=true; /* solo cuenta si de verdad voló desde la otra pared */
-    }
-  }
-  if(imp>VMIN&&!silent&&now-lastShake>REFRACT){
-    lastShake=now;
-    const v=Math.min(1,(imp-VMIN)/1.3);
-    init();if(ctx)shakeSound(v);
-    stroke(0.3+0.7*v);lvlV=0.25+0.75*v;
-  }
   lvlV*=0.82;$('lvl').style.width=(lvlV*100).toFixed(0)+'%';
+  if(warm>0){warm--;return}
+  pk*=1-dt*2;if(m>pk)pk=m;             /* fuerza reciente de las sacudidas */
+  const thr=Math.max(THR0,pk*0.4);        /* umbral automático */
+  /* tras un cruce, se rearma cuando la aceleración afloja o cambia de sentido */
+  if(!armed){if(m<thr*0.6||dot(A,cdir)<thr*0.4)armed=true;else return}
+  if(m<thr)return;
+  armed=false;cdir=[A[0]/m,A[1]/m,A[2]/m];
+  const since=now-lastShake;
+  if(since<REFRACT)return;
+  const braking=dot(vel,A)<-0.04*m;       /* frena (velocidad contraria a la aceleración) */
+  if(since>LOCK)pol=null;                 /* pausa: se olvida el lado del golpe */
+  if(pol){if(dot(A,pol)<0.25*m)return}    /* extremo contrario del vaivén: silencio */
+  else if(!braking)return;                /* arranque del movimiento: aún no suena */
+  pol=[A[0]/m,A[1]/m,A[2]/m];lastShake=now;
+  const v=Math.min(1,Math.max(0,(m+Math.max(0,jerk)*0.02-THR0)/26));
+  init();if(ctx)shakeSound(v);
+  stroke(0.3+0.7*v);lvlV=0.25+0.75*v;
 }
 async function motionStart(){
   init();
@@ -311,10 +272,10 @@ async function motionStart(){
       const r=await DeviceMotionEvent.requestPermission();
       if(r!=='granted'){$('status').textContent='Sin permiso para el sensor. Revisa Ajustes › Safari › Movimiento y orientación.';return}
     }
-    makeBody();gInit=false;lastT=0;W=[0,0,0];WD=[0,0,0];diagT=0;$('diag').hidden=false;$('diag').textContent='Sensores: esperando datos…';
+    resetMotion();$('diag').hidden=false;$('diag').textContent='Sensores: esperando datos…';
     addEventListener('devicemotion',onMotion);motionOn=true;got=false;
     $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Apagar sensores del celular';
-    $('sensRow').hidden=false;$('meter').hidden=false;$('start').hidden=true;
+    $('meter').hidden=false;$('start').hidden=true;
     $('status').textContent='Muévelo con la mano como de verdad: suena en cada cambio de dirección.';
     try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
     setTimeout(()=>{if(motionOn&&!got)$('status').textContent='Este dispositivo no está enviando datos de movimiento. Puedes tocar la pantalla.'},1500);
@@ -323,7 +284,7 @@ async function motionStart(){
 function motionStop(){
   removeEventListener('devicemotion',onMotion);motionOn=false;
   $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Prender sensores del celular';
-  $('sensRow').hidden=true;$('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
+  $('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
   try{lock?.release()}catch(e){}lock=null;
 }
 if(!framed&&hasMotion){
@@ -337,7 +298,7 @@ document.addEventListener('visibilitychange',async()=>{
 
 /* ---------- Arranque ---------- */
 const h=window.claude?.hot;
-function start(d){if(d&&d.inst&&art[d.inst])state.inst=d.inst;if(d&&d.sens)state.sens=d.sens;render();makeBody()}
+function start(d){if(d&&d.inst&&art[d.inst])state.inst=d.inst;render()}
 h?.snapshot?.(()=>state);
 h?.ready?h.ready(start):start(h?.data??{});
 }
