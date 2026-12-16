@@ -68,7 +68,7 @@ footer{max-width:760px;width:100%;margin:12px auto 0;display:grid;gap:10px}
 </style>
 <footer>
 <p id="status">Toca la pantalla, o frótala de arriba a abajo para sacudir.</p>
-<button id="motion" hidden aria-pressed="false">Agitar el iPhone</button>
+<button id="motion" hidden aria-pressed="false">Prender sensores del celular</button>
 <div id="sensRow" hidden><label for="sens">Sensibilidad</label><input id="sens" type="range" min="1" max="10" value="7"><span id="sensV">7</span></div>
 <div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
 <p id="diag" hidden></p>
@@ -281,7 +281,7 @@ async function motionStart(){
     }
     makeBody();gInit=false;lastT=0;W=[0,0,0];WD=[0,0,0];diagT=0;$('diag').hidden=false;$('diag').textContent='Sensores: esperando datos…';
     addEventListener('devicemotion',onMotion);motionOn=true;got=false;
-    $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Sensor activo · tocar para apagar';
+    $('motion').setAttribute('aria-pressed','true');$('motion').textContent='Apagar sensores del celular';
     $('sensRow').hidden=false;$('meter').hidden=false;$('start').hidden=true;
     $('status').textContent='Muévelo con la mano como de verdad: suena en cada cambio de dirección.';
     try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
@@ -291,13 +291,13 @@ async function motionStart(){
 function motionStop(){
   removeEventListener('devicemotion',onMotion);motionOn=false;
   if(swG&&ctx)swG.gain.setTargetAtTime(0,ctx.currentTime,0.03);
-  $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Agitar el iPhone';
+  $('motion').setAttribute('aria-pressed','false');$('motion').textContent='Prender sensores del celular';
   $('sensRow').hidden=true;$('meter').hidden=true;$('diag').hidden=true;$('status').textContent='Toca la pantalla, o frótala de arriba a abajo para sacudir.';
   try{lock?.release()}catch(e){}lock=null;
 }
 if(!framed&&hasMotion){
   $('motion').hidden=false;
-  $('start').querySelector('b').textContent='Tocar y agitar el celular';
+  $('start').querySelector('b').textContent='Prender sensores del celular';
   $('motion').addEventListener('click',()=>motionOn?motionStop():motionStart());
 }
 document.addEventListener('visibilitychange',async()=>{
