@@ -173,10 +173,10 @@ pandereta:"UklGRpZ0AABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YXJ0AADr/4IAR/6r/
    más bajitos. tail: cuándo empieza (s), cada cuánto (s), cuántos, volumen del primero, cuánto baja cada uno,
    desde dónde de la grabación (mín, máx), duración, tono, y atk: qué tan suave entra cada trocito (s). */
 const KIT={
-  pandereta:{s:'pandereta',rate:1,off:0,dur:0.34,hold:0.85,vol:0.9,atk:0.003,tail:{t0:.06,step:.05,n:9,g0:.21,r:.8,o0:.004,o1:.04,dur:.18,rate:1.07}},
-  maracas:{s:'maraca',rate:0.94,off:0.012,dur:0.085,hold:0.6,vol:1,atk:0.012,tail:{t0:.03,step:.018,n:8,g0:.34,r:.72,o0:.012,o1:.022,dur:.06,rate:.86}},
-  huevito:{s:'maraca',rate:1.32,off:0.012,dur:0.06,hold:0.6,vol:0.95,atk:0.009,tail:{t0:.022,step:.015,n:6,g0:.42,r:.7,o0:.012,o1:.022,dur:.05,rate:1.2}},
-  tapas:{s:'pandereta',rate:0.76,off:0,dur:0.26,hold:0.6,vol:1,atk:0.003,tail:{t0:.07,step:.055,n:6,g0:.2,r:.74,o0:.004,o1:.04,dur:.13,rate:.8}}
+  pandereta:{s:'pandereta',rate:1,off:0,dur:0.34,hold:0.85,vol:0.9,atk:0.003,tail:{t0:.06,step:.05,n:5,g0:.11,r:.75,o0:.004,o1:.04,dur:.18,rate:1.07}},
+  maracas:{s:'maraca',rate:0.94,off:0.012,dur:0.085,hold:0.6,vol:1,atk:0.012,tail:{t0:.03,step:.018,n:5,g0:.18,r:.7,o0:.012,o1:.022,dur:.06,rate:.86}},
+  huevito:{s:'maraca',rate:1.32,off:0.012,dur:0.06,hold:0.6,vol:0.95,atk:0.009,tail:{t0:.022,step:.015,n:3,g0:.2,r:.65,o0:.012,o1:.022,dur:.05,rate:1.2}},
+  tapas:{s:'pandereta',rate:0.76,off:0,dur:0.26,hold:0.6,vol:1,atk:0.003,tail:{t0:.07,step:.055,n:3,g0:.1,r:.7,o0:.004,o1:.04,dur:.13,rate:.8}}
 };
 const buf={},R=(a,b)=>a+Math.random()*(b-a);
 function loadSamples(){
@@ -226,7 +226,7 @@ function init(){
       /* Un poco de sala: reflejos cortos (0,22 s) mezclados bajito, para que no suene "pegado" al parlante. */
       const sr=ctx.sampleRate,n=Math.floor(sr*0.22),ir=ctx.createBuffer(2,n,sr);
       for(let c=0;c<2;c++){const d=ir.getChannelData(c);let y=0;for(let i=0;i<n;i++){const tt=i/sr,x=(Math.random()*2-1)*Math.exp(-tt/0.05)*(tt<0.006?0:1);y+=0.45*(x-y);d[i]=y}}
-      const room=ctx.createConvolver();room.buffer=ir;const wet=ctx.createGain();wet.gain.value=0.16;out.connect(room);room.connect(wet);wet.connect(eq);
+      const room=ctx.createConvolver();room.buffer=ir;const wet=ctx.createGain();wet.gain.value=0.08;out.connect(room);room.connect(wet);wet.connect(eq);
       loadSamples();
     }
     if(navigator.audioSession)navigator.audioSession.type='playback';
