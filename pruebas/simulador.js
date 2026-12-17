@@ -1,6 +1,6 @@
 const fs=require('fs');
 const src=fs.readFileSync(process.argv[2]||__dirname+'/../index.html','utf8').match(/\/\*DET\*\/([\s\S]*?)\/\*END\*\//)[1];
-const makeDet=new Function(src+';return makeDet')();
+const makeDet0=new Function(src+';return makeDet')();const OPT=process.env.OPT?JSON.parse(process.env.OPT):undefined;const makeDet=()=>makeDet0(OPT);
 const FS=1200,SR=60,N=FS/SR;
 let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296-0.5};
 // trayectoria por tramos de coseno alzado: [[duración s, desplazamiento m], ...] repetida
