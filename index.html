@@ -111,8 +111,18 @@ dialog .alt{border:2px solid #a3122f;background:none;color:#a3122f;font-weight:8
 <ol><li>Prende «Sacudir para sonar» y toca «Permitir» cuando el celular pregunte.</li><li>Si tocaste «No permitir», cierra esta pestaña, ábrela de nuevo y vuelve a prenderlo.</li><li id="hFramed" hidden>Dentro de Claude los sensores no funcionan: abre el enlace de «Compartir» en Safari.</li></ol>
 <h3>Mientras sacudes</h3>
 <p>La pantalla se bloquea para que la mano no haga sonar nada por error. Para cambiar de instrumento o apagar los sensores, toca dos veces.</p>
+<h3>Si el movimiento no se siente bien</h3>
+<p>Con los sensores prendidos, graba 8 segundos sacudiendo como en la novena y envía la grabación a quien te ayuda a ajustarla. Solo guarda el movimiento del celular, nada más.</p>
+<button class="alt" id="bRec">Grabar 8 segundos</button>
 <h3>Ponerla como app</h3>
 <p>En Safari toca Compartir y luego «Agregar a pantalla de inicio». Abre a pantalla completa y funciona sin internet.</p>
+<button class="x" data-close>Listo</button>
+</dialog>
+<dialog id="dRec" aria-labelledby="rT">
+<h2 id="rT">Grabación lista</h2>
+<p>Copia el texto y pégalo en el chat.</p>
+<textarea id="recTxt" readonly rows="5" style="width:100%;font:12px/1.3 ui-monospace,monospace;border-radius:10px;border:1px solid #a3122f55;padding:8px;background:#fff"></textarea>
+<button class="alt" id="recCopy">Copiar grabación</button>
 <button class="x" data-close>Listo</button>
 </dialog>
 <dialog id="dShare" aria-labelledby="sT">
@@ -174,14 +184,15 @@ function loadSamples(){
   }
 }
 function shakeSound(v){
-  const K=KIT[state.inst],b=buf[K.s];if(!b)return;
-  const t=ctx.currentTime,src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),g=ctx.createGain();
+  const K=KIT[state.inst],b=buf[K.s];if(!b)return null;
+  const t=ctx.currentTime,src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),env=ctx.createGain(),lvl=ctx.createGain();
   src.buffer=b;src.playbackRate.value=K.rate*R(0.97,1.03);
   lp.type='lowpass';lp.frequency.value=7000+13000*v;lp.Q.value=0.5;
-  const a=K.vol*(0.5+0.5*v);
-  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(a,t+0.002);
-  g.gain.setValueAtTime(a,t+K.dur*0.55);g.gain.exponentialRampToValueAtTime(0.0001,t+K.dur);
-  src.connect(lp);lp.connect(g);g.connect(out);src.start(t,K.off);src.stop(t+K.dur+0.02);
+  lvl.gain.value=K.vol*(0.5+0.5*v);
+  env.gain.setValueAtTime(0.0001,t);env.gain.linearRampToValueAtTime(1,t+0.002);
+  env.gain.setValueAtTime(1,t+K.dur*0.55);env.gain.exponentialRampToValueAtTime(0.0001,t+K.dur);
+  src.connect(lp);lp.connect(env);env.connect(lvl);lvl.connect(out);src.start(t,K.off);src.stop(t+K.dur+0.02);
+  return {lvl,lp,K};
 }
 function tone(t,f1,f2,dur,gain){
   const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
@@ -260,19 +271,74 @@ nav.addEventListener('click',e=>{
 
 /* ---------- Movimiento: un golpe por sacudida ----------
    Una maraca suena cuando la mano FRENA en seco y las semillas chocan contra la pared.
-   Aquí se sigue la "cabeza" de una maraca imaginaria (ARM metros más allá del celular):
-   su aceleración (aceleración sin gravedad + giro de muñeca del giroscopio) y su velocidad.
-   Suena cuando la cabeza frena con fuerza. En un vaivén la mano frena en los dos extremos;
-   si se contaran ambos sonaría doble, así que solo suena el extremo del primer golpe
-   y el otro queda en silencio mientras dure el vaivén. El umbral se ajusta solo. */
-const ARM=0.13,D2R=Math.PI/180,THR0=2.6,REFRACT=110,LOCK=600;
-let got=false,lock=null,lastT=0,G=[0,0,0],gInit=false,lastShake=0,lvlV=0;
-let W=[0,0,0],WD=[0,0,0],A=[0,0,0],V=[0,0,0],pm=0,armed=true,cdir=[0,0,0],pk=0,pol=null,warm=0;
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-function resetMotion(){gInit=false;lastT=0;W=[0,0,0];WD=[0,0,0];A=[0,0,0];V=[0,0,0];pm=0;armed=true;pk=0;pol=null;warm=20}
+   El detector sigue la aceleración del celular sin gravedad (que ya incluye el giro de muñeca, porque
+   el sensor está lejos de la muñeca) y su velocidad. No usa el giroscopio: sus ejes cambian entre
+   navegadores y un error ahí desfasa el sonido.
+   - Suena al cruzar el umbral mientras frena, sin esperar al pico: así el sonido no llega tarde.
+   - En un vaivén la mano frena en los dos extremos; solo suena uno (si no, sonaría doble).
+     El extremo que suena es el del acento: si el otro extremo frena bastante más fuerte, se cambia a ese.
+   - Para arrancar desde quieto pide un gesto un poco más firme (evita sonidos al acomodar la mano).
+   - La fuerza del golpe se sigue midiendo unos milisegundos después de sonar y sube el volumen si creció.
+   No toca la página: recibe lecturas y devuelve {fire:v} (nuevo golpe) o {grow:v} (el golpe creció). */
+/*DET*/
+function makeDet(){
+  /* THR_RUN / THR_IDLE: frenada mínima (m/s²) tocando / desde quieto.
+     THR_FIRM: desde quieto, una frenada más suave que esto no suena pero deja el instrumento "despierto".
+     LEAD: cuánto antes de que la mano se detenga se lanza el sonido (s), para compensar el retraso del celular.
+     REFRACT: separación mínima entre golpes (ms); FLAM: la mínima cuando el acento cambia de extremo. LOCK: pausa tras la que se olvida el lado del acento (ms).
+     FLIP: cuánto más fuerte debe frenar el otro extremo para quedarse con el acento. */
+  const THR_RUN=2.6,THR_IDLE=3.2,THR_FIRM=7,LEAD=0.045,REFRACT=110,FLAM=50,LOCK=750,FLIP=1.3,GROW=60,VMAX=34;
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const vOf=x=>Math.min(1,Math.max(0,(x-THR_RUN)/VMAX));
+  let A,V,pm,armed,cdir,pk,pol,last,runUntil,hitPk,hitV,track,cand,pend,pendPk,brPrev,warm;
+  function reset(){A=[0,0,0];V=[0,0,0];pm=0;armed=true;cdir=[0,0,0];pk=0;pol=null;last=-1e9;runUntil=-1e9;hitPk=0;hitV=0;track=false;cand=false;pend=false;pendPk=0;brPrev=false;warm=20}
+  reset();
+  /* lin: aceleración sin gravedad [x,y,z] m/s² · dt: s · now: ms */
+  function feed(lin,dt,now){
+    const leak=1-dt*1.5;
+    for(let j=0;j<3;j++){A[j]=A[j]*0.2+0.8*lin[j];V[j]=(V[j]+lin[j]*dt)*leak}
+    const vel=V;
+    const m=Math.hypot(A[0],A[1],A[2]),jerk=(m-pm)/dt;pm=m;
+    if(warm>0){warm--;return null}
+    pk*=1-dt*2;if(m>pk)pk=m;
+    const since=now-last,va=dot(vel,A),brNow=va<-0.04*m,braking=brNow||brPrev,active=now<runUntil;brPrev=brNow; /* frenando ahora o en la lectura anterior: un frenazo muy seco dura solo dos lecturas */
+    if(since>LOCK)pol=null;
+    const thr=Math.max(active?THR_RUN:THR_IDLE,pk*0.4);
+    let out=null;
+    /* el golpe que sonó: se mide su fuerza mientras la mano sigue frenando */
+    if(track){
+      if(braking){if(m>hitPk){hitPk=m;const v=vOf(m);if(since<GROW&&v>hitV+0.04){hitV=v;out={grow:v}}}}
+      else track=false;
+    }
+    const doFire=()=>{
+      pend=false;cand=false;
+      const est=m+Math.max(0,jerk)*0.02;
+      if(!active&&!pol&&est<THR_FIRM){runUntil=now+900;return out}   /* desde quieto y suave: despierta sin sonar */
+      pol=[A[0]/m,A[1]/m,A[2]/m];last=now;runUntil=now+900;hitPk=m;track=true;hitV=vOf(est);return {fire:hitV};
+    };
+    /* suena cuando a la mano le falta LEAD para detenerse (velocidad/frenada), o si la frenada ya pasó claramente su pico */
+    const ripe=()=>{if(m>pendPk)pendPk=m;return !brNow||-va/(m*m)<=LEAD||m<pendPk*0.85};
+    if(!armed){
+      if(pend){if(ripe())return doFire();if(dot(A,cdir)>0.3*m)return out;pend=false}
+      if(cand&&braking&&since>=FLAM&&m>hitPk*FLIP&&dot(A,cdir)>0.5*m)return doFire();
+      if(m<thr*0.6||dot(A,cdir)<thr*0.4){armed=true;cand=false;pend=false}else return out;
+    }
+    if(m<thr)return out;
+    armed=false;cand=false;pend=false;pendPk=0;cdir=[A[0]/m,A[1]/m,A[2]/m];
+    if(pol&&dot(A,pol)<0.25*m){cand=true;return braking&&since>=FLAM&&m>hitPk*FLIP?doFire():out}
+    if(since<REFRACT)return out;
+    if(pol){}
+    else if(!braking)return out;
+    if(ripe())return doFire();
+    pend=true;return out;
+  }
+  return {reset,feed};
+}
+/*END*/
+const det=makeDet();
+let got=false,lock=null,lastT=0,G=[0,0,0],gInit=false,lvlV=0,voice=null;
 function onMotion(e){
-  const ag=e.accelerationIncludingGravity,al=e.acceleration,rr=e.rotationRate;
+  const ag=e.accelerationIncludingGravity,al=e.acceleration;
   const hasAg=ag&&ag.x!=null,hasAl=al&&al.x!=null;
   if(!hasAg&&!hasAl)return;
   got=true;
@@ -286,35 +352,15 @@ function onMotion(e){
     for(let j=0;j<3;j++)G[j]+=(raw[j]-G[j])*Math.min(1,dt*3);
     lin=[0,1,2].map(j=>raw[j]-G[j]);
   }
-  let w=W;
-  if(rr&&rr.alpha!=null){
-    w=[(rr.beta||0)*D2R,(rr.gamma||0)*D2R,(rr.alpha||0)*D2R];
-    for(let j=0;j<3;j++)WD[j]=WD[j]*0.4+0.6*(w[j]-W[j])/dt;
-    W=w;
-  }
-  const r=[0,ARM,0],tang=cross(WD,r),vrot=cross(w,r),leak=1-dt*4;
-  for(let j=0;j<3;j++){A[j]=A[j]*0.2+0.8*(lin[j]+tang[j]);V[j]=(V[j]+lin[j]*dt)*leak}
-  const vel=[V[0]+vrot[0],V[1]+vrot[1],V[2]+vrot[2]];
-  const m=Math.hypot(A[0],A[1],A[2]),jerk=(m-pm)/dt;pm=m;
-  lvlV*=0.82;$('lvl').style.width=(lvlV*100).toFixed(0)+'%';
-  if(warm>0){warm--;return}
-  pk*=1-dt*2;if(m>pk)pk=m;             /* fuerza reciente de las sacudidas */
-  const thr=Math.max(THR0,pk*0.4);        /* umbral automático */
-  /* tras un cruce, se rearma cuando la aceleración afloja o cambia de sentido */
-  if(!armed){if(m<thr*0.6||dot(A,cdir)<thr*0.4)armed=true;else return}
-  if(m<thr)return;
-  armed=false;cdir=[A[0]/m,A[1]/m,A[2]/m];
-  const since=now-lastShake;
-  if(since<REFRACT)return;
-  const braking=dot(vel,A)<-0.04*m;       /* frena (velocidad contraria a la aceleración) */
-  if(since>LOCK)pol=null;                 /* pausa: se olvida el lado del golpe */
-  if(pol){if(dot(A,pol)<0.25*m)return}    /* extremo contrario del vaivén: silencio */
-  else if(!braking)return;                /* arranque del movimiento: aún no suena */
-  pol=[A[0]/m,A[1]/m,A[2]/m];lastShake=now;
-  const v=Math.min(1,Math.max(0,(m+Math.max(0,jerk)*0.02-THR0)/26));
-  init();if(ctx)shakeSound(v);
-  stroke(0.3+0.7*v);lvlV=0.25+0.75*v;
+  const ev=det.feed(lin,dt,now);
+  if(rec){const q=x=>Math.round((x||0)*100),rr=e.rotationRate||{};rec.push([Math.round(dt*1000),q(lin[0]),q(lin[1]),q(lin[2]),Math.round(rr.alpha||0),Math.round(rr.beta||0),Math.round(rr.gamma||0),ev&&ev.fire!=null?Math.round(ev.fire*100):''].join(','))}
+  lvlV*=0.82;
+  if(ev&&ev.fire!=null){init();if(ctx)voice=shakeSound(ev.fire);stroke(0.3+0.7*ev.fire);lvlV=0.25+0.75*ev.fire}
+  else if(ev&&voice&&ctx){const t=ctx.currentTime;voice.lvl.gain.setTargetAtTime(voice.K.vol*(0.5+0.5*ev.grow),t,0.004);voice.lp.frequency.setTargetAtTime(7000+13000*ev.grow,t,0.004);lvlV=0.25+0.75*ev.grow}
+  $('lvl').style.width=(lvlV*100).toFixed(0)+'%';
 }
+let rec=null;
+function resetMotion(){det.reset();gInit=false;lastT=0;voice=null}
 function setSwitch(on){
   motionOn=on;document.body.classList.toggle('locked',on);$('badge').hidden=!on;
   $('sw').setAttribute('aria-checked',on);$('swT').textContent=on?'Sensores prendidos':'Sacudir para sonar';
@@ -356,6 +402,19 @@ if(canShake){
 document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='visible'&&motionOn){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 });
+
+/* ---------- Grabación de movimiento para ajustar la detección ----------
+   Por lectura: ms desde la anterior, aceleración x,y,z (cm/s²), giro alpha,beta,gamma (°/s) y fuerza del golpe si sonó. */
+$('bRec').addEventListener('click',()=>{
+  $('dHelp').close();
+  if(!motionOn){say('Prende primero «Sacudir para sonar» y vuelve a Ayuda para grabar.',5000);return}
+  rec=[];let left=8;say('Grabando: sacude como en la novena… '+left);
+  const iv=setInterval(()=>{left--;if(left>0){say('Grabando: sacude como en la novena… '+left);return}
+    clearInterval(iv);const data=rec;rec=null;
+    $('recTxt').value='NOVENA1 '+state.inst+' n='+data.length+' '+navigator.userAgent.replace(/\s+/g,'_').slice(0,90)+'\n'+data.join(';');
+    say('Sacude el celular: un golpe por sacudida.');$('dRec').showModal()},1000);
+});
+$('recCopy').addEventListener('click',async()=>{const b=$('recCopy');try{await navigator.clipboard.writeText($('recTxt').value);b.textContent='Copiada'}catch(e){$('recTxt').select();b.textContent='Mantén presionado el texto y copia'}setTimeout(()=>b.textContent='Copiar grabación',2500)});
 
 /* ---------- Ayuda y compartir ---------- */
 $('bHelp').addEventListener('click',()=>$('dHelp').showModal());
