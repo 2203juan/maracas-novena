@@ -115,6 +115,8 @@ dialog .alt{border:2px solid #a3122f;background:none;color:#a3122f;font-weight:8
 <button class="alt" id="bRec">Grabar 8 segundos</button>
 <h3>Ponerla como app</h3>
 <p>En Safari toca Compartir y luego «Agregar a pantalla de inicio». Abre a pantalla completa y funciona sin internet.</p>
+<h3>Privacidad</h3>
+<p>La página cuenta de forma anónima cuántas veces se abre y si se toca o se sacude. No guarda nombres ni ningún dato personal.</p>
 <button class="x" data-close>Listo</button>
 </dialog>
 <dialog id="dRec" aria-labelledby="rT">
@@ -260,6 +262,7 @@ function hitBurst(v,knock){
   init();if(!ctx)return;v=Math.max(0.55,Math.min(1,v));
   const n=performance.now();if(n-lastTap<70&&!knock)return;lastTap=n;
   shakeSound(v);if(knock&&state.inst==='pandereta')tone(ctx.currentTime,200,105,0.16,0.5*v);
+  logUse('tocar');
   lastStroke=0;stroke(v);
 }
 
@@ -360,7 +363,7 @@ function onMotion(e){
   const ev=det.feed(lin,dt,now);
   if(rec){const q=x=>Math.round((x||0)*100),rr=e.rotationRate||{};rec.push([Math.round(dt*1000),q(lin[0]),q(lin[1]),q(lin[2]),Math.round(rr.alpha||0),Math.round(rr.beta||0),Math.round(rr.gamma||0),ev&&ev.fire!=null?Math.round(ev.fire*100):''].join(','))}
   lvlV*=0.82;
-  if(ev&&ev.fire!=null){init();if(ctx)voice=shakeSound(ev.fire);stroke(0.3+0.7*ev.fire);lvlV=0.25+0.75*ev.fire}
+  if(ev&&ev.fire!=null){logUse('sacudir');init();if(ctx)voice=shakeSound(ev.fire);stroke(0.3+0.7*ev.fire);lvlV=0.25+0.75*ev.fire}
   else if(ev&&voice&&ctx){const t=ctx.currentTime;voice.lvl.gain.setTargetAtTime(voice.K.vol*gainOf(ev.grow),t,0.004);voice.lp.frequency.setTargetAtTime(7000+13000*ev.grow,t,0.004);lvlV=0.25+0.75*ev.grow}
   $('lvl').style.width=(lvlV*100).toFixed(0)+'%';
 }
@@ -418,6 +421,24 @@ $('bRec').addEventListener('click',()=>{
 });
 $('recCopy').addEventListener('click',async()=>{const b=$('recCopy');try{await navigator.clipboard.writeText($('recTxt').value);b.textContent='Copiada'}catch(e){$('recTxt').select();b.textContent='Mantén presionado el texto y copia'}setTimeout(()=>b.textContent='Copiar grabación',2500)});
 
+/* ---------- Conteo anónimo de uso ----------
+   Para saber cuánta gente la usa: registra que se abrió y, una vez por visita, si se tocó o se sacudió.
+   No guarda nombres ni datos del celular: solo un código al azar que vive en este navegador, el instrumento
+   y si está instalada como app. Solo cuenta en la dirección pública, no en pruebas ni dentro de Claude.
+   La llave es la pública del proyecto y solo permite agregar filas a esta tabla. */
+const SB_URL='https://svitjoyowrirchlshohl.supabase.co/rest/v1/novena_usos',SB_KEY='sb_publishable_44z2YAFqQS9xyEzlerpr4w_Ph5jQxBK';
+const rid=()=>Array.from({length:12},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random()*36)]).join('');
+let vid;try{vid=localStorage.getItem('novena-id');if(!/^[a-z0-9]{8,24}$/.test(vid||'')){vid=rid();localStorage.setItem('novena-id',vid)}}catch(e){vid=rid()}
+const logged={};
+function logUse(ev){
+  if(logged[ev]||framed||location.hostname!=='2203juan.github.io')return;logged[ev]=1;
+  try{
+    const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+    fetch(SB_URL,{method:'POST',keepalive:true,headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
+      body:JSON.stringify({visitante:vid,evento:ev,instrumento:state.inst,instalada:app})}).catch(()=>{});
+  }catch(e){}
+}
+
 /* ---------- Ayuda y compartir ---------- */
 $('bHelp').addEventListener('click',()=>$('dHelp').showModal());
 $('bShare').addEventListener('click',()=>$('dShare').showModal());
@@ -438,6 +459,7 @@ const h=window.claude?.hot;
 function start(d){if(d&&d.inst&&art[d.inst])state.inst=d.inst;render()}
 h?.snapshot?.(()=>state);
 h?.ready?h.ready(start):start(h?.data??{});
+logUse('abrir');
 }
 </script>
 </body>
