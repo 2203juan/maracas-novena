@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#a3122f,#2a0710);--ink:light-dark(#fff8ea,#fff1dc);--panel:light-dark(#86102a,#3d0b18);--gold:#ffc531;--pine:light-dark(#0e4d33,#0d3d29);--soft:light-dark(#ffd9c9,#e9b9a8);--dark:#3a0712}
+:root{color-scheme:light dark;--bg:light-dark(#a3122f,#2a0710);--ink:light-dark(#fff8ea,#fff1dc);--panel:light-dark(#86102a,#3d0b18);--gold:#ffc531;--pine:light-dark(#0e4d33,#0d3d29);--soft:light-dark(#ffd9c9,#e9b9a8);--dark:#3a0712;--lime:#b9f27c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -41,8 +41,19 @@ nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;backgroun
 nav button{border:0;background:none;padding:6px 2px 5px;min-height:62px;border-radius:12px;font-weight:800;font-size:13px;display:grid;justify-items:center;gap:1px}
 nav button svg{width:30px;height:30px;display:block}
 nav button[aria-pressed=true]{background:var(--gold);color:var(--dark)}
-body.locked nav:not(.open){opacity:.5}
 </style>
+<style>
+#mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--panel);padding:4px;border-radius:16px}
+#mode[hidden]{display:none}
+#mode button{border:0;background:none;border-radius:12px;min-height:50px;padding:6px 8px;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+#mode svg{width:22px;height:22px;flex:none}
+#mode button[aria-checked=true]{background:var(--ink);color:var(--dark)}
+#mode #mShake[aria-checked=true]{background:var(--lime);color:#06281a}
+</style>
+<div id="mode" role="radiogroup" aria-label="Cómo tocar" hidden>
+<button id="mTouch" role="radio" aria-checked="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a5.5 5.5 0 0 1-5.5 5.5h-1a5 5 0 0 1-4.2-2.3L5 15.5a1.4 1.4 0 0 1 2.2-1.7L9 15.5"/></svg>Tocar</button>
+<button id="mShake" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="18" rx="2" transform="rotate(14 12 12)"/><path d="M3.5 8.5c-1 2-1 5 0 7M20.5 8.5c1 2 1 5 0 7"/></svg>Sacudir</button>
+</div>
 <nav aria-label="Instrumento">
 <button id="b-pandereta" data-i="pandereta" aria-pressed="true"><i></i>Pandereta</button>
 <button id="b-maracas" data-i="maracas" aria-pressed="false"><i></i>Maracas</button>
@@ -51,47 +62,35 @@ body.locked nav:not(.open){opacity:.5}
 </nav>
 
 <style>
-#stage{position:relative;flex:1;min-height:120px;border-radius:26px;background:radial-gradient(circle at 50% 45%,#ffe08a55,transparent 62%),var(--panel);touch-action:none;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+#stage{position:relative;flex:1;min-height:120px;border-radius:26px;background:radial-gradient(circle at 50% 45%,#ffe08a55,transparent 62%),var(--panel);touch-action:none;display:grid;place-items:center;overflow:hidden;cursor:pointer;border:3px solid transparent;transition:background-color .25s,border-color .25s}
+body.shake #stage{background:radial-gradient(circle at 50% 45%,#b9f27c44,transparent 62%),var(--pine);border-color:var(--lime);cursor:default}
+body.shake .ring{border-color:var(--lime)}
 #art{height:min(82%,78vw);aspect-ratio:1;display:block;pointer-events:none}
 #art svg{width:100%;height:100%;display:block}
 .ring{position:absolute;left:50%;top:50%;height:62%;aspect-ratio:1;border:4px solid var(--gold);border-radius:50%;translate:-50% -50%;opacity:0;pointer-events:none}
-#badge{position:absolute;left:50%;bottom:10px;translate:-50% 0;background:#2a0710cc;color:var(--ink);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
-#badge[hidden]{display:none}
+#status{position:absolute;left:10px;right:10px;bottom:10px;margin:0;text-align:center;pointer-events:none}
+#status span{display:inline-block;background:#2a0710cc;color:var(--ink);border-radius:14px;padding:6px 14px;font-size:15px;font-weight:700;max-width:100%}
+body.shake #status span{background:var(--lime);color:#06281a}
+#meter{position:absolute;left:0;right:0;bottom:0;height:6px;background:#0003}
+#meter[hidden]{display:none}
+#meter i{display:block;height:100%;width:0;background:var(--lime);transition:width .08s}
 </style>
 <div id="stage" tabindex="0" role="button" aria-label="Tocar el instrumento">
 <div class="ring" id="ring"></div>
 <div id="art"></div>
-<div id="badge" hidden>Pantalla bloqueada mientras sacudes</div>
+<p id="status" aria-live="polite"><span id="statusT">Toca o frota aquí</span></p>
+<div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
 </div>
 
 <style>
-footer{display:grid;gap:8px}
-#status{margin:0;font-size:15px;color:var(--soft);text-align:center;min-height:1.45em}
-#sw{border:0;background:var(--panel);border-radius:16px;min-height:56px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;width:100%}
-#sw b{display:block;font-weight:800;font-size:16px}
-#sw small{display:block;font-size:13px;color:var(--soft)}
-#sw i{flex:none;width:52px;height:30px;border-radius:15px;background:#0006;position:relative;transition:background .15s}
-#sw i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--ink);transition:translate .15s}
-#sw[aria-checked=true]{background:var(--pine)}
-#sw[aria-checked=true] i{background:var(--gold)}
-#sw[aria-checked=true] i::after{translate:22px 0;background:var(--dark)}
-#sw[hidden],#meter[hidden]{display:none}
-#meter{height:5px;border-radius:3px;background:var(--panel);overflow:hidden}
-#meter i{display:block;height:100%;width:0;background:var(--gold);transition:width .08s}
 @media (orientation:landscape) and (max-height:520px){
-  body{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,42%);grid-template-rows:auto auto minmax(0,1fr);column-gap:12px}
+  body{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,42%);grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;align-content:start}
   body>*{max-width:none}
   #stage{grid-column:1;grid-row:1/-1;min-height:0}
-  header,nav,footer{grid-column:2}footer{align-self:end}
+  header,#mode,nav{grid-column:2}nav{align-self:start}
   #art{height:min(86%,44vw)}h1{font-size:22px}
 }
 </style>
-<footer>
-<p id="status" aria-live="polite">Toca la pantalla para sonar, o frótala de arriba a abajo.</p>
-<button id="sw" role="switch" aria-checked="false" hidden><span><b id="swT">Sacudir para sonar</b><small id="swS">Usa los sensores del celular (opcional)</small></span><i></i></button>
-<div id="meter" hidden aria-hidden="true"><i id="lvl"></i></div>
-</footer>
-
 <style>
 dialog{border:0;border-radius:22px;background:#fff8ea;color:#3a0712;padding:20px;width:min(92vw,440px);max-height:88dvh;overflow:auto;-webkit-user-select:text;user-select:text}
 dialog::backdrop{background:#1a0308b3}
@@ -108,11 +107,11 @@ dialog .alt{border:2px solid #a3122f;background:none;color:#a3122f;font-weight:8
 <h3>Si no suena</h3>
 <ol><li>Sube el volumen con los botones del lado del celular.</li><li>Toca la pantalla una vez: el celular solo deja sonar después de un toque.</li><li>Con un parlante Bluetooth el sonido llega con un pequeño retraso.</li></ol>
 <h3>Si no responde al sacudir</h3>
-<ol><li>Prende «Sacudir para sonar» y toca «Permitir» cuando el celular pregunte.</li><li>Si tocaste «No permitir», cierra esta pestaña, ábrela de nuevo y vuelve a prenderlo.</li><li id="hFramed" hidden>Dentro de Claude los sensores no funcionan: abre el enlace de «Compartir» en Safari.</li></ol>
-<h3>Mientras sacudes</h3>
-<p>La pantalla se bloquea para que la mano no haga sonar nada por error. Para cambiar de instrumento o apagar los sensores, toca dos veces.</p>
+<ol><li>Elige «Sacudir» arriba y toca «Permitir» cuando el celular pregunte.</li><li>Si tocaste «No permitir», cierra esta pestaña, ábrela de nuevo y vuelve a elegirlo.</li><li id="hFramed" hidden>Dentro de Claude los sensores no funcionan: abre el enlace de «Compartir» en Safari.</li></ol>
+<h3>Tocar o sacudir</h3>
+<p>Arriba eliges cómo tocar. En «Tocar» la pantalla se ve roja y suena al tocar el dibujo. En «Sacudir» se ve verde, suena al sacudir el celular y el dibujo no responde al toque, para que la mano no lo haga sonar por error.</p>
 <h3>Si el movimiento no se siente bien</h3>
-<p>Con los sensores prendidos, graba 8 segundos sacudiendo como en la novena y envía la grabación a quien te ayuda a ajustarla. Solo guarda el movimiento del celular, nada más.</p>
+<p>En modo «Sacudir», graba 8 segundos sacudiendo como en la novena y envía la grabación a quien te ayuda a ajustarla. Solo guarda el movimiento del celular, nada más.</p>
 <button class="alt" id="bRec">Grabar 8 segundos</button>
 <h3>Ponerla como app</h3>
 <p>En Safari toca Compartir y luego «Agregar a pantalla de inicio». Abre a pantalla completa y funciona sin internet.</p>
@@ -222,9 +221,9 @@ try{const p=JSON.parse(localStorage.getItem('novena')||'{}');if(art[p.inst])stat
 const save=()=>{try{localStorage.setItem('novena',JSON.stringify({inst:state.inst,shake:wantShake}))}catch(e){}};
 let lastStroke=0,lastTap=0,motionOn=false;
 const still=matchMedia('(prefers-reduced-motion: reduce)');
-const IDLE='Toca la pantalla para sonar, o frótala de arriba a abajo.';
+const IDLE='Toca o frota aquí',SHAKE='Sacude el celular';
 let sayT=0;
-function say(t,ms){$('status').textContent=t;clearTimeout(sayT);if(ms)sayT=setTimeout(()=>{$('status').textContent=motionOn?'Sacude el celular: un golpe por sacudida.':IDLE},ms)}
+function say(t,ms){$('statusT').textContent=t;clearTimeout(sayT);if(ms)sayT=setTimeout(()=>{$('statusT').textContent=motionOn?SHAKE:IDLE},ms)}
 document.querySelectorAll('nav button').forEach(b=>b.querySelector('i').outerHTML=art[b.dataset.i]);
 function render(){
   $('art').innerHTML=art[state.inst];
@@ -245,10 +244,10 @@ function hitBurst(v,knock){
   lastStroke=0;stroke(v);
 }
 
-/* ---------- Tocar y frotar (se bloquea mientras los sensores están prendidos) ---------- */
+/* ---------- Tocar y frotar (en modo sacudir el dibujo no responde al toque, para que la mano no lo haga sonar) ---------- */
 const stage=$('stage'),tr=new Map();
 stage.addEventListener('pointerdown',e=>{
-  if(motionOn){say('Pantalla bloqueada mientras sacudes.',1800);return}
+  if(motionOn){say('Estás en modo sacudir. Para tocar, elige «Tocar» arriba.',2500);return}
   stage.setPointerCapture?.(e.pointerId);tr.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp,d:0,v:0});hitBurst(0.85,true)});
 stage.addEventListener('pointermove',e=>{
   const p=tr.get(e.pointerId);if(!p||motionOn)return;
@@ -262,13 +261,11 @@ for(const x of['pointerup','pointercancel'])stage.addEventListener(x,e=>tr.delet
 stage.addEventListener('keydown',e=>{if(!motionOn&&(e.key===' '||e.key==='Enter')){e.preventDefault();hitBurst(0.85,true)}});
 for(const x of['touchend','click'])document.addEventListener(x,init,{passive:true});
 
-/* Con sensores prendidos, cambiar de instrumento o apagarlos pide dos toques seguidos. */
-const nav=document.querySelector('nav');let navT=0,offT=0,offArmed=false;
+const nav=document.querySelector('nav');
 nav.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(motionOn&&!nav.classList.contains('open')){nav.classList.add('open');say('Toca otra vez para cambiar de instrumento.',3500);clearTimeout(navT);navT=setTimeout(()=>nav.classList.remove('open'),3500);return}
-  nav.classList.remove('open');state.inst=b.dataset.i;render();save();init();
-  if(motionOn)say('Sacude el celular: un golpe por sacudida.');else hitBurst(0.7,false);
+  state.inst=b.dataset.i;render();save();init();
+  if(!motionOn)hitBurst(0.7,false);
 });
 
 /* ---------- Movimiento: un golpe por sacudida ----------
@@ -350,41 +347,38 @@ function onMotion(e){
 }
 let rec=null;
 function resetMotion(){det.reset();gInit=false;lastT=0;voice=null}
-function setSwitch(on){
-  motionOn=on;document.body.classList.toggle('locked',on);$('badge').hidden=!on;
-  $('sw').setAttribute('aria-checked',on);$('swT').textContent=on?'Sensores prendidos':'Sacudir para sonar';
-  $('swS').textContent=on?'Toca dos veces para apagar':'Usa los sensores del celular (opcional)';
-  $('meter').hidden=!on;nav.classList.remove('open');offArmed=false;
+/* Los dos modos están siempre a la vista arriba, lejos de la mano que agarra el celular: un toque cambia de modo.
+   El modo activo se ve en el control y en todo el escenario (rojo: tocar · verde: sacudir). */
+function setMode(on){
+  motionOn=on;document.body.classList.toggle('shake',on);
+  $('mShake').setAttribute('aria-checked',on);$('mTouch').setAttribute('aria-checked',!on);
+  $('meter').hidden=!on;say(on?SHAKE:IDLE);
 }
 async function motionStart(){
   init();
   try{
     if(typeof DeviceMotionEvent.requestPermission==='function'){
       const r=await DeviceMotionEvent.requestPermission();
-      if(r!=='granted'){wantShake=false;save();say('El celular no dio permiso de movimiento. Mira «Ayuda».');return}
+      if(r!=='granted'){wantShake=false;save();say('El celular no dio permiso de movimiento. Mira «Ayuda».',6000);return}
     }
-    resetMotion();addEventListener('devicemotion',onMotion);got=false;setSwitch(true);wantShake=true;save();
-    say('Sacude el celular: un golpe por sacudida.');
+    resetMotion();addEventListener('devicemotion',onMotion);got=false;setMode(true);wantShake=true;save();
     try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
-    setTimeout(()=>{if(motionOn&&!got){motionStop();say('Este celular no está enviando datos de movimiento. Puedes tocar la pantalla.')}},1500);
-  }catch(e){say('No se pudieron prender los sensores. Puedes tocar la pantalla.')}
+    setTimeout(()=>{if(motionOn&&!got){motionStop();say('Este celular no envía datos de movimiento. Puedes tocar la pantalla.',6000)}},1500);
+  }catch(e){say('No se pudieron prender los sensores. Puedes tocar la pantalla.',6000)}
 }
 function motionStop(){
-  removeEventListener('devicemotion',onMotion);setSwitch(false);say(IDLE);
+  removeEventListener('devicemotion',onMotion);setMode(false);
   try{lock?.release()}catch(e){}lock=null;
 }
 if(canShake){
-  $('sw').hidden=false;
-  $('sw').addEventListener('click',()=>{
-    if(!motionOn){motionStart();return}
-    if(!offArmed){offArmed=true;say('Toca otra vez para apagar los sensores.',3000);clearTimeout(offT);offT=setTimeout(()=>offArmed=false,3000);return}
-    wantShake=false;save();motionStop();
-  });
-  /* Si la última vez se usaron los sensores, el primer toque en cualquier parte los vuelve a prender
+  $('mode').hidden=false;
+  $('mShake').addEventListener('click',()=>{if(!motionOn)motionStart()});
+  $('mTouch').addEventListener('click',()=>{if(motionOn){wantShake=false;save();motionStop()}});
+  /* Si la última vez se usó el modo sacudir, el primer toque en cualquier parte lo vuelve a prender
      (el celular exige un toque para dar el permiso). */
   if(wantShake){
-    say('Toca la pantalla una vez para prender los sensores.');
-    const once=e=>{document.removeEventListener('click',once,true);if(!motionOn&&!e.target.closest('#sw,header,dialog'))motionStart()};
+    say('Toca una vez para volver a sacudir');
+    const once=e=>{document.removeEventListener('click',once,true);if(!motionOn&&!e.target.closest('#mode,header,dialog'))motionStart()};
     document.addEventListener('click',once,true);
   }
 }else $('hFramed').hidden=!framed;
@@ -396,12 +390,12 @@ document.addEventListener('visibilitychange',async()=>{
    Por lectura: ms desde la anterior, aceleración x,y,z (cm/s²), giro alpha,beta,gamma (°/s) y fuerza del golpe si sonó. */
 $('bRec').addEventListener('click',()=>{
   $('dHelp').close();
-  if(!motionOn){say('Prende primero «Sacudir para sonar» y vuelve a Ayuda para grabar.',5000);return}
+  if(!motionOn){say('Elige primero «Sacudir» y vuelve a Ayuda para grabar.',5000);return}
   rec=[];let left=8;say('Grabando: sacude como en la novena… '+left);
   const iv=setInterval(()=>{left--;if(left>0){say('Grabando: sacude como en la novena… '+left);return}
     clearInterval(iv);const data=rec;rec=null;
     $('recTxt').value='NOVENA1 '+state.inst+' n='+data.length+' '+navigator.userAgent.replace(/\s+/g,'_').slice(0,90)+'\n'+data.join(';');
-    say('Sacude el celular: un golpe por sacudida.');$('dRec').showModal()},1000);
+    say(SHAKE);$('dRec').showModal()},1000);
 });
 $('recCopy').addEventListener('click',async()=>{const b=$('recCopy');try{await navigator.clipboard.writeText($('recTxt').value);b.textContent='Copiada'}catch(e){$('recTxt').select();b.textContent='Mantén presionado el texto y copia'}setTimeout(()=>b.textContent='Copiar grabación',2500)});
 
