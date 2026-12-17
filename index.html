@@ -122,8 +122,8 @@ function shakeSound(v){
   const K=KIT[state.inst],b=buf[K.s];if(!b)return;
   const t=ctx.currentTime,src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),g=ctx.createGain();
   src.buffer=b;src.playbackRate.value=K.rate*R(0.97,1.03);
-  lp.type='lowpass';lp.frequency.value=5000+15000*v;lp.Q.value=0.5;
-  const a=K.vol*(0.3+0.7*v);
+  lp.type='lowpass';lp.frequency.value=7000+13000*v;lp.Q.value=0.5;
+  const a=K.vol*(0.5+0.5*v);
   g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(a,t+0.002);
   g.gain.setValueAtTime(a,t+K.dur*0.55);g.gain.exponentialRampToValueAtTime(0.0001,t+K.dur);
   src.connect(lp);lp.connect(g);g.connect(out);src.start(t,K.off);src.stop(t+K.dur+0.02);
@@ -133,9 +133,9 @@ function init(){
     if(!ctx){
       ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
       /* Volumen: realce de presencia y un limitador suave que deja subir mucho sin que se rompa el sonido. */
-      const eq=ctx.createBiquadFilter();eq.type='peaking';eq.frequency.value=3400;eq.Q.value=0.7;eq.gain.value=6;
+      const eq=ctx.createBiquadFilter();eq.type='peaking';eq.frequency.value=3200;eq.Q.value=0.6;eq.gain.value=11;
       const lim=ctx.createWaveShaper(),cv=new Float32Array(2049);for(let i=0;i<2049;i++)cv[i]=Math.tanh((i-1024)/1024*4);lim.curve=cv;lim.oversample='2x';
-      const pre=ctx.createGain();pre.gain.value=2.6/4;
+      const pre=ctx.createGain();pre.gain.value=8/4;
       out=ctx.createGain();out.gain.value=1;out.connect(eq);eq.connect(pre);pre.connect(lim);lim.connect(ctx.destination);
       loadSamples();
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
