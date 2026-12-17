@@ -288,7 +288,7 @@ function makeDet(o){
      S0: salto mínimo (m/s²). S_IDLE: desde quieto, un salto menor que esto no suena pero deja el instrumento despierto. FRAC: el umbral sube a esta fracción del salto reciente. FLIP: cuánto más fuerte debe saltar
      el lado contrario para quedarse con el acento. REFRACT: separación mínima entre golpes (ms). LOCK: pausa (ms) tras la
      que se olvida el lado del acento. BEAD: ms en que se sigue midiendo la fuerza. SMAX: salto que da volumen máximo. */
-  const {WIN,A_MIN,OPP_MIN,S0,S_IDLE,BAL,FRAC,FLIP,SIDE,REFRACT,LOCK,BEAD,SMAX,DEC}={WIN:100,A_MIN:2,OPP_MIN:1.5,S0:5,S_IDLE:12,BAL:0.25,FRAC:0.5,FLIP:1.4,SIDE:0.5,REFRACT:120,LOCK:750,BEAD:80,SMAX:50,DEC:1,...o};
+  const {WIN,A_MIN,OPP_MIN,S0,S_IDLE,BAL,FRAC,FLIP,SIDE,REFRACT,LOCK,BEAD,SMAX,DEC}={WIN:100,A_MIN:2,OPP_MIN:1.5,S0:5,S_IDLE:12,BAL:0.25,FRAC:0.5,FLIP:1.4,SIDE:0.5,REFRACT:120,LOCK:750,BEAD:80,SMAX:65,DEC:1,...o};
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const vOf=x=>Math.min(1,Math.max(0,(x-S0)/(SMAX-S0)));
   let hist,armed,adir,pol,last,sRecent,hitS,ref,hitV,track,awake,warm;
