@@ -183,12 +183,14 @@ function loadSamples(){
     buf[k]=ab;
   }
 }
+/* volumen según la fuerza: los golpes normales salen fuertes y los roces muy leves, bajitos */
+const gainOf=v=>0.25+0.75*Math.pow(v,0.7);
 function shakeSound(v){
   const K=KIT[state.inst],b=buf[K.s];if(!b)return null;
   const t=ctx.currentTime,src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),env=ctx.createGain(),lvl=ctx.createGain();
   src.buffer=b;src.playbackRate.value=K.rate*R(0.97,1.03);
   lp.type='lowpass';lp.frequency.value=7000+13000*v;lp.Q.value=0.5;
-  lvl.gain.value=K.vol*(0.5+0.5*v);
+  lvl.gain.value=K.vol*gainOf(v);
   env.gain.setValueAtTime(0.0001,t);env.gain.linearRampToValueAtTime(1,t+0.002);
   env.gain.setValueAtTime(1,t+K.dur*0.55);env.gain.exponentialRampToValueAtTime(0.0001,t+K.dur);
   src.connect(lp);lp.connect(env);env.connect(lvl);lvl.connect(out);src.start(t,K.off);src.stop(t+K.dur+0.02);
@@ -270,70 +272,54 @@ nav.addEventListener('click',e=>{
 });
 
 /* ---------- Movimiento: un golpe por sacudida ----------
-   Una maraca suena cuando la mano FRENA en seco y las semillas chocan contra la pared.
-   El detector sigue la aceleración del celular sin gravedad (que ya incluye el giro de muñeca, porque
-   el sensor está lejos de la muñeca) y su velocidad. No usa el giroscopio: sus ejes cambian entre
-   navegadores y un error ahí desfasa el sonido.
-   - Suena al cruzar el umbral mientras frena, sin esperar al pico: así el sonido no llega tarde.
-   - En un vaivén la mano frena en los dos extremos; solo suena uno (si no, sonaría doble).
-     El extremo que suena es el del acento: si el otro extremo frena bastante más fuerte, se cambia a ese.
-   - Para arrancar desde quieto pide un gesto un poco más firme (evita sonidos al acomodar la mano).
-   - La fuerza del golpe se sigue midiendo unos milisegundos después de sonar y sube el volumen si creció.
-   Los valores se ajustaron con una grabación real de un iPhone y con el simulador de pruebas/.
-   No toca la página: recibe lecturas y devuelve {fire:v} (nuevo golpe) o {grow:v} (el golpe creció). */
+   Ajustado con grabaciones reales de un iPhone. En ellas cada sacudida tiene la misma forma: la aceleración
+   crece poco a poco hacia un lado y de pronto SALTA al lado contrario en unas 3 lecturas (el latigazo de la
+   muñeca), y luego vuelve despacio. Ese salto es el instante en que las semillas de una maraca dejan una
+   pared y se estrellan contra la otra: ahí va el golpe. La vuelta lenta no suena (las semillas regresan sin fuerza).
+   El detector busca ese salto: cuánto se volteó la aceleración en los últimos WIN ms.
+   - No integra velocidad ni usa el giroscopio: con el giro de muñeca los ejes del celular rotan y esas cuentas fallan.
+   - Suena en la primera lectura después del volteo, que es lo más temprano que permite el sensor.
+   - Un solo golpe por sacudida: recuerda el lado del acento y solo cambia si el otro lado salta bastante más fuerte.
+   - El umbral se ajusta solo a la fuerza reciente; la fuerza del golpe se termina de medir en los BEAD ms siguientes.
+   No toca la página: recibe lecturas y devuelve {fire:v} (nuevo golpe) o {grow:v} (el golpe resultó más fuerte). */
 /*DET*/
 function makeDet(o){
-  /* THR_RUN / THR_IDLE: frenada mínima (m/s²) tocando / desde quieto.
-     THR_FIRM: desde quieto, una frenada más suave que esto no suena pero deja el instrumento "despierto".
-     LEAD: cuánto antes de que la mano se detenga se lanza el sonido (s), para compensar el retraso del celular.
-     REFRACT: separación mínima entre golpes (ms); FLAM: la mínima cuando el acento cambia de extremo. LOCK: pausa tras la que se olvida el lado del acento (ms).
-     FLIP: cuánto más fuerte debe frenar el otro extremo para quedarse con el acento.
-     FRAC: el umbral sube a esta fracción de la fuerza reciente. BEAD: ventana (ms) en que se mide la fuerza del golpe. */
-  const {THR_RUN,THR_IDLE,THR_FIRM,LEAD,REFRACT,FLAM,LOCK,FLIP,BEAD,VMAX,FRAC,PKDEC}={THR_RUN:2.6,THR_IDLE:3.2,THR_FIRM:7,LEAD:0.045,REFRACT:110,FLAM:50,LOCK:750,FLIP:1.3,BEAD:100,VMAX:34,FRAC:0.3,PKDEC:2,...o};
+  /* WIN: ventana (ms) en que se mide el volteo. A_MIN: aceleración mínima tras el volteo (m/s²). OPP_MIN: mínima antes, en contra; BAL: y qué parte del salto debe venir de ahí.
+     S0: salto mínimo (m/s²). S_IDLE: desde quieto, un salto menor que esto no suena pero deja el instrumento despierto. FRAC: el umbral sube a esta fracción del salto reciente. FLIP: cuánto más fuerte debe saltar
+     el lado contrario para quedarse con el acento. REFRACT: separación mínima entre golpes (ms). LOCK: pausa (ms) tras la
+     que se olvida el lado del acento. BEAD: ms en que se sigue midiendo la fuerza. SMAX: salto que da volumen máximo. */
+  const {WIN,A_MIN,OPP_MIN,S0,S_IDLE,BAL,FRAC,FLIP,SIDE,REFRACT,LOCK,BEAD,SMAX,DEC}={WIN:100,A_MIN:2,OPP_MIN:1.5,S0:5,S_IDLE:12,BAL:0.25,FRAC:0.5,FLIP:1.4,SIDE:0.5,REFRACT:120,LOCK:750,BEAD:80,SMAX:50,DEC:1,...o};
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-  const vOf=x=>Math.min(1,Math.max(0,(x-THR_RUN)/VMAX));
-  let A,V,pm,armed,cdir,pk,pol,last,runUntil,hitPk,hitV,track,cand,pend,pendPk,brPrev,tRev,warm;
-  function reset(){A=[0,0,0];V=[0,0,0];pm=0;armed=true;cdir=[0,0,0];pk=0;pol=null;last=-1e9;runUntil=-1e9;hitPk=0;hitV=0;track=false;cand=false;pend=false;pendPk=0;brPrev=false;tRev=-1e9;warm=20}
+  const vOf=x=>Math.min(1,Math.max(0,(x-S0)/(SMAX-S0)));
+  let hist,armed,adir,pol,last,sRecent,hitS,ref,hitV,track,awake,warm;
+  function reset(){hist=[];armed=true;adir=[0,0,0];pol=null;last=-1e9;sRecent=0;hitS=0;ref=[0,0,0];hitV=0;track=false;awake=-1e9;warm=10}
   reset();
   /* lin: aceleración sin gravedad [x,y,z] m/s² · dt: s · now: ms */
   function feed(lin,dt,now){
-    const leak=1-dt*1.5;
-    for(let j=0;j<3;j++){A[j]=A[j]*0.2+0.8*lin[j];V[j]=(V[j]+lin[j]*dt)*leak}
-    const vel=V;
-    const m=Math.hypot(A[0],A[1],A[2]),jerk=(m-pm)/dt;pm=m;
+    const m=Math.hypot(lin[0],lin[1],lin[2]);
+    hist.push({t:now,a:lin});while(hist.length>1&&now-hist[0].t>WIN)hist.shift();
     if(warm>0){warm--;return null}
-    pk*=1-dt*PKDEC;if(m>pk)pk=m;
-    const since=now-last,va=dot(vel,A),brNow=va<-0.04*m,braking=brNow||brPrev,active=now<runUntil;brPrev=brNow; /* frenando ahora o en la lectura anterior: un frenazo muy seco dura solo dos lecturas */
+    sRecent*=1-dt*DEC;
+    const since=now-last;let out=null;
     if(since>LOCK)pol=null;
-    const thr=Math.max(active?THR_RUN:THR_IDLE,pk*FRAC);
-    let out=null;
-    /* El golpe que sonó: su fuerza se mide solo en los BEAD ms que siguen al cambio de sentido de la aceleración,
-       que es lo que tardarían las semillas en cruzar la maraca y chocar. Lo que la mano acelere después no cuenta. */
+    /* el golpe que sonó: su fuerza real es el salto completo, medido hasta BEAD ms después */
     if(track){
-      if(now-tRev<=BEAD){if(m>hitPk){hitPk=m;const v=vOf(m);if(v>hitV+0.04){hitV=v;out={grow:v}}}}
+      if(since<=BEAD){const S=Math.hypot(lin[0]-ref[0],lin[1]-ref[1],lin[2]-ref[2]);if(S>hitS){hitS=S;if(S>sRecent)sRecent=S;const v=vOf(S);if(v>hitV+0.04){hitV=v;out={grow:v}}}}
       else track=false;
     }
-    const doFire=()=>{
-      pend=false;cand=false;
-      const est=m+Math.max(0,jerk)*0.02;
-      if(!active&&!pol&&est<THR_FIRM){runUntil=now+900;return out}   /* desde quieto y suave: despierta sin sonar */
-      pol=[A[0]/m,A[1]/m,A[2]/m];last=now;runUntil=now+900;hitPk=m;track=now-tRev<=BEAD;hitV=vOf(est);return {fire:hitV};
-    };
-    /* suena cuando a la mano le falta LEAD para detenerse (velocidad/frenada), o si la frenada ya pasó claramente su pico */
-    const ripe=()=>{if(m>pendPk)pendPk=m;return !brNow||-va/(m*m)<=LEAD||m<pendPk*0.85};
-    if(!armed){
-      if(pend){if(ripe())return doFire();if(dot(A,cdir)>0.3*m)return out;pend=false}
-      if(cand&&braking&&since>=FLAM&&m>hitPk*FLIP&&dot(A,cdir)>0.5*m)return doFire();
-      if(m<thr*0.6||dot(A,cdir)<thr*0.4){armed=true;cand=false;pend=false;track=false;tRev=now}else return out;
-    }
-    if(m<thr)return out;
-    armed=false;cand=false;pend=false;pendPk=0;cdir=[A[0]/m,A[1]/m,A[2]/m];
-    if(pol&&dot(A,pol)<0.25*m){cand=true;return braking&&since>=FLAM&&m>hitPk*FLIP?doFire():out}
+    if(m<A_MIN){armed=true;return out}
+    const u=[lin[0]/m,lin[1]/m,lin[2]/m];
+    /* cuánto empujaba la aceleración en contra dentro de la ventana */
+    let opp=0,rv=null;for(let k=0;k<hist.length-1;k++){const d=-dot(hist[k].a,u);if(d>opp){opp=d;rv=hist[k].a}}
+    if(!armed){if(dot(u,adir)<0)armed=true;else return out}   /* se rearma cuando la aceleración se voltea otra vez */
+    if(opp<OPP_MIN)return out;                      /* no hubo volteo: es un arranque o una subida lenta */
+    const S=Math.hypot(lin[0]-rv[0],lin[1]-rv[1],lin[2]-rv[2]),idle=now-Math.max(last,awake)>900,thr=Math.max(S0,sRecent*FRAC);   /* el salto: cuánto cambió la aceleración */
+    if(S<thr||Math.hypot(rv[0],rv[1],rv[2])<BAL*S)return out;                 /* salto pequeño, o casi todo es subida hacia el mismo lado (no es un volteo) */
     if(since<REFRACT)return out;
-    if(pol){}
-    else if(!braking)return out;
-    if(ripe())return doFire();
-    pend=true;return out;
+    if(idle&&S<S_IDLE){awake=now;armed=false;adir=u;return out}   /* desde quieto y suave (tomar impulso): despierta sin sonar */
+    if(pol&&dot(u,pol)<SIDE&&S<hitS*FLIP){armed=false;adir=u;return out}   /* el otro extremo del vaivén, o un bamboleo de lado: silencio */
+    armed=false;adir=u;pol=u;last=now;hitS=S;ref=rv;if(S>sRecent)sRecent=S;track=true;hitV=vOf(S);
+    return {fire:hitV};
   }
   return {reset,feed};
 }
@@ -359,7 +345,7 @@ function onMotion(e){
   if(rec){const q=x=>Math.round((x||0)*100),rr=e.rotationRate||{};rec.push([Math.round(dt*1000),q(lin[0]),q(lin[1]),q(lin[2]),Math.round(rr.alpha||0),Math.round(rr.beta||0),Math.round(rr.gamma||0),ev&&ev.fire!=null?Math.round(ev.fire*100):''].join(','))}
   lvlV*=0.82;
   if(ev&&ev.fire!=null){init();if(ctx)voice=shakeSound(ev.fire);stroke(0.3+0.7*ev.fire);lvlV=0.25+0.75*ev.fire}
-  else if(ev&&voice&&ctx){const t=ctx.currentTime;voice.lvl.gain.setTargetAtTime(voice.K.vol*(0.5+0.5*ev.grow),t,0.004);voice.lp.frequency.setTargetAtTime(7000+13000*ev.grow,t,0.004);lvlV=0.25+0.75*ev.grow}
+  else if(ev&&voice&&ctx){const t=ctx.currentTime;voice.lvl.gain.setTargetAtTime(voice.K.vol*gainOf(ev.grow),t,0.004);voice.lp.frequency.setTargetAtTime(7000+13000*ev.grow,t,0.004);lvlV=0.25+0.75*ev.grow}
   $('lvl').style.width=(lvlV*100).toFixed(0)+'%';
 }
 let rec=null;

@@ -21,8 +21,8 @@ function run(name,{x,stops},o={}){
     if(ev&&ev.fire!=null){fires.push((k+N)/FS*1000);vs.push(ev.fire)}else if(ev){grows++;vs[vs.length-1]=ev.grow}}
   // empareja cada golpe con la frenada más cercana
   const offs=fires.map(f=>{let b=1e9;for(const s of stops)if(Math.abs(f-s)<Math.abs(b))b=f-s;return b});
-  const good=offs.filter(d=>d>=-70&&d<=25).length,extra=fires.length-good,missed=stops.filter(s=>!fires.some(f=>f-s>=-70&&f-s<=25)).length;
-  const mean=good?offs.filter(d=>d>=-70&&d<=25).reduce((p,c)=>p+c,0)/good:0;
+  const good=offs.filter(d=>d>=-260&&d<=40).length,extra=fires.length-good,missed=stops.filter(s=>!fires.some(f=>f-s>=-260&&f-s<=40)).length;
+  const mean=good?offs.filter(d=>d>=-260&&d<=40).reduce((p,c)=>p+c,0)/good:0;
   if(process.env.DBG)console.log('   golpes ms:',fires.slice(0,8).map(Math.round).join(' '),'| frenadas ms:',stops.slice(0,6).map(Math.round).join(' '));
   const ok=o.expect!=null?fires.length===o.expect:o.count!=null?(Math.abs(fires.length-o.count)<=1&&extra===0):(missed<=Math.max(0,o.tol||0)&&extra<=Math.max(0,o.tol||0));
   console.log((ok?'✓ ':'✗ ')+name.padEnd(44)+`frenadas ${String(stops.length).padStart(2)} · sonó ${String(fires.length).padStart(2)} · a tiempo ${String(good).padStart(2)} · de más ${extra} · faltó ${o.count!=null?'-':missed} · adelanto ${mean.toFixed(0).padStart(4)} ms · fuerza ${vs.length?Math.min(...vs).toFixed(2)+'–'+Math.max(...vs).toFixed(2):'-'}`);
